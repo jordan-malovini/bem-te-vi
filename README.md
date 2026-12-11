@@ -53,7 +53,29 @@ A maioria dos sensores fica no I2C (dois pinos para todos). Chuva e vento usam u
 
 ## Estado
 
-Só ideia, registrada em 11/12/2026. **As peças só serão compradas depois que o João-de-Barro estiver pronto.** O mapa geral do ecossistema está em [joao-de-barro/docs/ecossistema.md](https://github.com/jordan-malovini/joao-de-barro/blob/main/docs/ecossistema.md).
+Estrutura pronta e firmware inicial (11/12/2026), ainda não testado na placa: BME280, pluviômetro, anemômetro, gráfico de temperatura e envio ao Ninho por ESP-NOW. Falta luz, raio, biruta, LoRa e energia solar. **As peças só serão compradas depois que o João-de-Barro estiver pronto.**
+
+## Documentação e código
+
+| Onde | O quê |
+| --- | --- |
+| [firmware/](firmware/README.md) | Como compilar, gravar e abrir a página |
+| [comum/](comum/README.md) | O que é igual em todos os módulos (página, rede, ajustes, mensagem de rádio) |
+| [docs/decisoes/](docs/decisoes/) | Por que cada escolha foi feita |
+| [CHANGELOG.md](CHANGELOG.md) | Histórico de versões |
+
+## Estrutura do repositório
+
+```
+README.md  CHANGELOG.md
+comum/     base igual em todos os módulos (a original fica no ninho)
+docs/      decisões e diário
+firmware/  código (src, lib, test) e página (pagina, data)
+hardware/  esquemas, placa e caixa
+tests/     roteiros de bancada e de campo
+tools/     ferramentas (atualizar_comum.py)
+assets/    logo e fotos
+```
 
 ## Licença
 

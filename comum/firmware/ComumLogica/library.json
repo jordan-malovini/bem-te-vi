@@ -1,0 +1,7 @@
+{
+  "name": "ComumLogica",
+  "version": "0.1.0",
+  "description": "Logica comum do ecossistema (mensagem de radio, textos, ajustes), testavel no computador",
+  "frameworks": "*",
+  "platforms": "*"
+}

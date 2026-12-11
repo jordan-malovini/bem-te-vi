@@ -1,0 +1,7 @@
+{
+  "name": "ComumRede",
+  "version": "0.1.0",
+  "description": "Base comum do ecossistema no ESP32: Wi-Fi da casa + rede propria, pagina, ajustes, senha e atualizacao pelo Wi-Fi",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

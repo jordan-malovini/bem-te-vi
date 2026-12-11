@@ -1,0 +1,17 @@
+{
+  "nome": "Bem-te-vi",
+  "marca": "BEM-TE-VI",
+  "subtitulo": "Estação meteorológica",
+  "chave": "bemtevi",
+  "mdns": "bemtevi",
+  "prefixo_ap": "BemTeVi",
+  "firmware_app": "bem-te-vi-esp32c6-app.bin",
+  "senha_padrao": "bemtevi1234",
+  "senha_wifi_padrao": "bemtevi1234",
+  "guias": [
+    {"id": "clima", "titulo": "Painel"},
+    {"id": "historico", "titulo": "Histórico"}
+  ],
+  "ajustes": ["identificacao", "rede", "data-hora", "seguranca", "sistema"],
+  "padrao": {}
+}

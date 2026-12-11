@@ -1,0 +1,20 @@
+        <details class="grupo">
+          <summary><span>Sistema<small>versão, backup e reinício</small></span></summary>
+          <div class="campos">
+            <div class="status-lista">
+              <div><span class="suave">Firmware</span><span id="versao">–</span></div>
+              <div><span class="suave">Endereço na casa</span><span id="enderecoCasa">–</span></div>
+            </div>
+            <div class="downloads">
+              <button type="button" class="btn contorno" id="btnExportar">Exportar ajustes</button>
+              <label class="btn contorno">Importar ajustes<input type="file" id="arqImportar" accept="application/json,.json" hidden></label>
+            </div>
+            <div class="downloads">
+              <button type="button" class="btn contorno" id="btnPadrao">Restaurar padrão</button>
+              <button type="button" class="btn perigo" id="btnReiniciar">Reiniciar a placa</button>
+            </div>
+            <div class="campo"><span class="rotulo">Atualizar o firmware</span>
+              <label class="btn contorno">Escolher o firmware (app.bin)<input type="file" id="arqFirmware" accept=".bin" hidden></label>
+              <p class="ajuda" id="textoFirmware">Use o <b>{{FIRMWARE_APP}}</b> (não o completo). Os ajustes e a senha continuam. Melhor pelo Wi-Fi da casa.</p></div>
+          </div>
+        </details>
