@@ -1,0 +1,80 @@
+# Compila o firmware do BEM-TE-VI e publica os arquivos prontos para gravar
+# na página de Releases ("Firmware mais recente").
+#
+#   bem-te-vi-esp32c6-completo.bin  -> gravar no endereço 0x0 (placa nova ou apagada)
+#   bem-te-vi-esp32c6-app.bin       -> só o programa: gravar pelo Wi-Fi (Ajustes > Sistema)
+
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    paths: ["firmware/**", "comum/**", ".github/workflows/firmware.yml"]
+  # Em PR só compila e testa (o arquivo fica em Artifacts); publica só na main.
+  pull_request:
+    paths: ["firmware/**", "comum/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+
+      - name: Instalar PlatformIO e esptool
+        run: pip install platformio esptool
+
+      - name: Testes da lógica (computador)
+        working-directory: firmware
+        run: pio test -e native
+
+      - name: Compilar para ESP32-C6
+        working-directory: firmware
+        run: pio run -e esp32c6
+
+      - name: Página montada está em dia
+        run: git diff --exit-code firmware/data/index.html || (echo "Rode a compilação e faça commit de firmware/data/index.html" && exit 1)
+
+      - name: Montar o arquivo completo (0x0)
+        working-directory: firmware
+        run: |
+          B=.pio/build/esp32c6
+          BOOT_APP0=$(find ~/.platformio/packages -path '*framework-arduinoespressif32/tools/partitions/boot_app0.bin' | head -1)
+          mkdir -p saida
+          python -m esptool --chip esp32c6 merge-bin -o saida/bem-te-vi-esp32c6-completo.bin \
+            --flash-mode keep --flash-freq keep --flash-size keep \
+            0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT_APP0" 0x10000 $B/firmware.bin
+          cp $B/firmware.bin saida/bem-te-vi-esp32c6-app.bin
+          ls -l saida
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-esp32c6
+          path: firmware/saida/*.bin
+
+      - name: Publicar em Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTAS="Compilado de ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) em $(date -u +%d/%m/%Y).
+
+          - bem-te-vi-esp32c6-completo.bin: gravar no endereço 0x0 (ex.: https://espressif.github.io/esptool-js/).
+          - bem-te-vi-esp32c6-app.bin: só o programa, para gravar pelo Wi-Fi (Ajustes > Sistema)."
+          if gh release view firmware-mais-recente >/dev/null 2>&1; then
+            gh release delete firmware-mais-recente --yes --cleanup-tag
+          fi
+          gh release create firmware-mais-recente firmware/saida/*.bin \
+            --target "$GITHUB_SHA" --title "Firmware mais recente (ESP32-C6)" --notes "$NOTAS" --latest
