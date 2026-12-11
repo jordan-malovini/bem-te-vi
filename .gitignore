@@ -1,0 +1,21 @@
+# Segredos
+firmware/include/secrets.h
+
+# Build
+.pio/
+build/
+*.elf
+*.map
+
+# Editores e sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+__pycache__/
+.venv/
+dados/
+
+# Página gerada na compilação (embutir_pagina.py)
+firmware/include/pagina_gz.h
