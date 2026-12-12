@@ -5,7 +5,7 @@
   "chave": "bemtevi",
   "mdns": "bemtevi",
   "prefixo_ap": "BemTeVi",
-  "firmware_app": "bem-te-vi-esp32c6-app.bin",
+  "firmware_app": "bem-te-vi-esp32s3-app.bin",
   "senha_padrao": "bemtevi1234",
   "senha_wifi_padrao": "bemtevi1234",
   "guias": [
