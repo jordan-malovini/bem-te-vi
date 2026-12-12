@@ -7,9 +7,11 @@
 //                     C (chuva de 10 min) e E (eventos)
 //   /resumo.csv       uma linha por dia encerrado (alimenta Semana e Mês)
 //
-// Grava na flash do ESP (LittleFS). Sem hora certa não há data, então nada é
-// gravado até o relógio acertar (internet). Quando a memória enche, saem os
-// dias mais antigos que já foram para o Drive (ou que têm mais de 60 dias).
+// Grava no cartão microSD, se houver (opcional, mesmos pinos do Sabiá); sem
+// cartão, na flash do ESP (LittleFS). Sem hora certa não há data, então nada é
+// gravado até o relógio acertar (internet). Na flash, quando a memória enche,
+// saem os dias mais antigos que já foram para o Drive (ou que têm mais de 60
+// dias). No cartão ficam DIAS_NO_CARTAO dias.
 //
 // O envio ao Drive é o do Sabiá (src/drive.cpp de lá): cada dia encerrado vai
 // para um Apps Script (tools/drive/Codigo.gs), que grava numa planilha por
@@ -21,6 +23,8 @@
 #include <HTTPClient.h>
 #include <LittleFS.h>
 #include <Preferences.h>
+#include <SD.h>
+#include <SPI.h>
 #include <WiFiClientSecure.h>
 #include <time.h>
 
@@ -29,6 +33,7 @@
 
 #include "Agenda.h"
 #include "Base.h"
+#include "pinos.h"
 
 using sabia::HoraClima;
 using sabia::RegistroDia;
@@ -45,6 +50,11 @@ constexpr size_t TAMANHO_MAX_ARQUIVO = 60000;
 constexpr uint16_t ESPERA_DRIVE_MS = 45000;  // o Apps Script pode demorar
 constexpr uint8_t DIAS_POR_ENVIO = 7;
 static const char* const ARQUIVO_RESUMO = "/resumo.csv";
+constexpr uint32_t DIAS_NO_CARTAO = 365;
+
+static SPIClass spiCartao(HSPI);
+static fs::FS* arquivos = &LittleFS;
+static bool noCartao = false;
 
 static bool temArquivos = false, falhaDeGravacao = false;
 static RegistroDia hoje;
@@ -97,7 +107,7 @@ static bool diaDoNome(const char* nome, uint32_t& dia) {
 
 static void acrescentar(const char* caminho, const char* linha) {
   if (!temArquivos || linha[0] == 0) return;
-  File f = LittleFS.open(caminho, FILE_APPEND);
+  File f = arquivos->open(caminho, FILE_APPEND);
   if (!f) {
     falhaDeGravacao = true;
     return;
@@ -125,7 +135,7 @@ static void relerDia(uint32_t dia, RegistroDia& registro) {
   if (!temArquivos) return;
   char caminho[20], linha[TAMANHO_LINHA];
   caminhoDoDia(dia, caminho);
-  File f = LittleFS.open(caminho, FILE_READ);
+  File f = arquivos->open(caminho, FILE_READ);
   if (!f) return;
   while (lerLinha(f, linha, sizeof(linha))) registro.aplicarLinha(linha);
   f.close();
@@ -134,7 +144,7 @@ static void relerDia(uint32_t dia, RegistroDia& registro) {
 static void carregarResumos(uint32_t diaDeHoje) {
   nResumos = 0;
   if (!temArquivos) return;
-  File f = LittleFS.open(ARQUIVO_RESUMO, FILE_READ);
+  File f = arquivos->open(ARQUIVO_RESUMO, FILE_READ);
   if (!f) return;
   const size_t interesse = static_cast<size_t>(MAX_RESUMOS + 4) * 110;
   char linha[TAMANHO_LINHA];
@@ -162,7 +172,7 @@ static void carregarResumos(uint32_t diaDeHoje) {
 
 static std::vector<uint32_t> diasGuardados() {
   std::vector<uint32_t> dias;
-  File pasta = LittleFS.open("/d");
+  File pasta = arquivos->open("/d");
   if (!pasta || !pasta.isDirectory()) return dias;
   for (File f = pasta.openNextFile(); f; f = pasta.openNextFile()) {
     uint32_t dia;
@@ -182,24 +192,37 @@ static uint32_t diaEnviado() {
   return d;
 }
 
+// Só a flash é medida: no cartão a conta varre a tabela inteira e demora segundos.
 static int usoPct() {
+  if (noCartao) return -1;
   const size_t total = LittleFS.totalBytes();
   return total ? static_cast<int>(LittleFS.usedBytes() * 100 / total) : -1;
 }
 
 // Memória quase cheia: apaga os dias mais antigos que já podem sair.
 static void abrirEspaco(uint32_t diaDeHoje) {
-  if (!temArquivos || usoPct() < USO_LIMPAR_PCT) return;
+  if (!temArquivos) return;
   const uint32_t enviadoAte = comum::config().nuvem ? diaEnviado() : UINT32_MAX;
+  if (noCartao) {  // cartão: espaço de sobra, o limite é a idade
+    for (uint32_t dia : diasGuardados()) {
+      if (dia + DIAS_NO_CARTAO >= diaDeHoje) break;
+      if (dia > enviadoAte && dia + DIAS_NO_CARTAO + 60 >= diaDeHoje) continue;
+      char caminho[20];
+      caminhoDoDia(dia, caminho);
+      arquivos->remove(caminho);
+    }
+    return;
+  }
+  if (usoPct() < USO_LIMPAR_PCT) return;
   for (uint32_t dia : diasGuardados()) {
     if (usoPct() <= USO_ALVO_PCT || dia >= diaDeHoje) break;
     if (dia > enviadoAte && dia + 60 >= diaDeHoje) continue;  // ainda não foi para o Drive
     char caminho[20];
     caminhoDoDia(dia, caminho);
-    LittleFS.remove(caminho);
+    arquivos->remove(caminho);
   }
   // O resumo cresce ~110 bytes por dia; se ainda falta espaço, fica só o último ano.
-  File f = LittleFS.open(ARQUIVO_RESUMO, FILE_READ);
+  File f = arquivos->open(ARQUIVO_RESUMO, FILE_READ);
   if (f && f.size() > 400UL * 110 && usoPct() > USO_ALVO_PCT) {
     std::vector<String> ultimas;
     char linha[TAMANHO_LINHA];
@@ -208,7 +231,7 @@ static void abrirEspaco(uint32_t diaDeHoje) {
       if (ultimas.size() > 365) ultimas.erase(ultimas.begin());
     }
     f.close();
-    File g = LittleFS.open(ARQUIVO_RESUMO, FILE_WRITE);
+    File g = arquivos->open(ARQUIVO_RESUMO, FILE_WRITE);
     for (const String& l : ultimas) g.println(l);
     g.close();
   } else if (f) {
@@ -262,9 +285,16 @@ static void abrirDia(uint32_t dia, uint16_t minuto) {
 }
 
 void registroIniciar() {
-  temArquivos = LittleFS.begin(true);  // formata na primeira vez
-  if (temArquivos && !LittleFS.exists("/d")) LittleFS.mkdir("/d");
-  Serial.printf("[registro] %s\n", temArquivos ? "gravando na memoria da placa" : "sem onde gravar");
+  spiCartao.begin(PINO_SD_SCK, PINO_SD_MISO, PINO_SD_MOSI, PINO_SD_CS);
+  if (SD.begin(PINO_SD_CS, spiCartao, 4000000)) {  // cartão é opcional
+    arquivos = &SD;
+    noCartao = temArquivos = true;
+  } else {
+    arquivos = &LittleFS;
+    temArquivos = LittleFS.begin(true);  // formata na primeira vez
+  }
+  if (temArquivos && !arquivos->exists("/d")) arquivos->mkdir("/d");
+  Serial.printf("[registro] %s\n", noCartao ? "gravando no cartao SD" : temArquivos ? "sem cartao, gravando na memoria da placa" : "sem onde gravar");
 }
 
 void registroTick(uint32_t pulsosChuva, float mmPorBasculada) {
@@ -317,6 +347,7 @@ float registroChuvaHojeMm() { return (diaAberto ? hoje.chuvaMm() : 0) + chuvaPen
 void registroEstado(JsonObject e) {
   JsonObject r = e["registro"].to<JsonObject>();
   r["ok"] = temArquivos && !falhaDeGravacao;
+  r["cartao"] = noCartao;
   r["uso_pct"] = temArquivos ? usoPct() : -1;
   r["dias"] = temArquivos ? diasGuardados().size() : 0;
   if (ultimoErroDrive[0]) r["erro_drive"] = ultimoErroDrive;
@@ -393,7 +424,7 @@ static void tratarCsv() {
   for (uint32_t dia : diasGuardados()) {
     caminhoDoDia(dia, caminho);
     dataDeDias(dia, data);
-    File f = LittleFS.open(caminho, FILE_READ);
+    File f = arquivos->open(caminho, FILE_READ);
     if (!f) continue;
     while (lerLinha(f, linha, sizeof(linha))) {
       if (!linha[0]) continue;
@@ -412,7 +443,7 @@ static bool lerDia(uint32_t dia, String& conteudo) {
   conteudo = "";
   char caminho[20];
   caminhoDoDia(dia, caminho);
-  File f = LittleFS.open(caminho, FILE_READ);
+  File f = arquivos->open(caminho, FILE_READ);
   if (!f) return false;
   const size_t tamanho = f.size();
   if (tamanho == 0 || tamanho > TAMANHO_MAX_ARQUIVO || !conteudo.reserve(tamanho + 1)) {
