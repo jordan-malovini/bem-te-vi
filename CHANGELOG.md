@@ -3,6 +3,8 @@
 ## [0.1] - em desenvolvimento
 
 ### Adicionado (12/12/2026)
+- Cartão microSD opcional (pinos do Sabiá: CS 38, SCK 39, MISO 40, MOSI 41): com cartão, guarda 365 dias; sem
+  cartão, grava na memória da placa como antes. O LoRa foi para os pinos 10, 11, 12 e 15 a 18.
 - Registro do clima na memória da placa, no formato do Sabiá (um arquivo por dia + resumo), com os gráficos de
   Dia, Semana e Mês lendo dele (temperatura, umidade, pressão, luz, chuva, vento e rajada) e a planilha
   `/historico.csv`.
