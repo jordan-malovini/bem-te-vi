@@ -53,7 +53,7 @@ A maioria dos sensores fica no I2C (dois pinos para todos). Chuva e vento usam u
 
 ## Estado
 
-Firmware (12/12/2026): a leitura dos sensores veio do Sabiá, onde já funciona na placa. BME280 ou BMP280 (acha sozinho qual é), luz (VEML7700), pluviômetro e anemômetro (média de 2 min e rajada), com calibração em Ajustes > Estação. Também tem gráfico de temperatura e envio ao Ninho por ESP-NOW. Placa: ESP32-S3, com os mesmos pinos de estação do Sabiá; ainda não testada. Falta raio, biruta, LoRa e energia solar. **As peças só serão compradas depois que o João-de-Barro estiver pronto.**
+Firmware (12/12/2026): a leitura dos sensores veio do Sabiá, onde já funciona na placa. BME280 ou BMP280 (acha sozinho qual é), luz (VEML7700), pluviômetro e anemômetro (média de 2 min e rajada), com calibração em Ajustes > Estação. Funciona sozinha, como todo módulo: guarda o registro do clima na memória da placa (no formato do Sabiá), mostra os gráficos, baixa a planilha e envia ao Google Drive ([docs/drive.md](docs/drive.md), painel em [tools/](tools/)). Também avisa o Ninho por ESP-NOW. Placa: ESP32-S3, com os mesmos pinos de estação do Sabiá; ainda não testada. Falta raio, biruta, LoRa e energia solar. **As peças só serão compradas depois que o João-de-Barro estiver pronto.**
 
 ## Documentação e código
 

@@ -2,6 +2,13 @@
 
 ## [0.1] - em desenvolvimento
 
+### Adicionado (12/12/2026)
+- Registro do clima na memória da placa, no formato do Sabiá (um arquivo por dia + resumo), com os gráficos de
+  Dia, Semana e Mês lendo dele (temperatura, umidade, pressão, luz, chuva, vento e rajada) e a planilha
+  `/historico.csv`.
+- Envio ao Google Drive igual ao do Sabiá (Ajustes > Nuvem), com `tools/drive`, `tools/painel`,
+  `tools/painel-drive` e `docs/drive.md` copiados do Sabiá. A estação funciona sozinha, sem o Ninho.
+
 ### Mudado (12/12/2026)
 - Placa trocada para ESP32-S3 (igual ao Sabiá, Ninho e Sabiá Lite), com os pinos de estação do Sabiá: SDA 21,
   SCL 9, pluviômetro 14, anemômetro 13. Ver docs/decisoes/2026-12-12-bem-te-vi-no-s3.md.
