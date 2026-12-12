@@ -3,6 +3,8 @@
 ## [0.1] - em desenvolvimento
 
 ### Mudado (12/12/2026)
+- Placa trocada para ESP32-S3 (igual ao Sabiá, Ninho e Sabiá Lite), com os pinos de estação do Sabiá: SDA 21,
+  SCL 9, pluviômetro 14, anemômetro 13. Ver docs/decisoes/2026-12-12-bem-te-vi-no-s3.md.
 - Sensores com o código do Sabiá (`src/sensores.cpp`): acha BME280 ou BMP280 sozinho, modo forçado, filtro de
   leituras impossíveis e luz pelo VEML7700. Comando serial `i2c`.
 - Anemômetro igual ao Sabiá: vento médio de 2 min e rajada de 3 s nos últimos 10 min (`JanelaVento`, com testes).

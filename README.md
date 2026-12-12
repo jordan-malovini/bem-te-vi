@@ -38,7 +38,7 @@ O BEM-TE-VI tira a estação de dentro do controlador e coloca num poste própri
 
 | Peça | Observação |
 | --- | --- |
-| ESP32 (C6 ou S3) | Mesma família dos outros módulos |
+| ESP32-S3 | A mesma placa do Sabiá, do Ninho e do Sabiá Lite (estoque de um modelo só) |
 | Módulo LoRa 915 MHz | SPI, igual ao do NINHO |
 | Energia | Placa solar e bateria 18650, como no João-de-Barro, ou fonte se tiver tomada perto |
 | Abrigo e suportes | Impressos em 3D |
@@ -53,7 +53,7 @@ A maioria dos sensores fica no I2C (dois pinos para todos). Chuva e vento usam u
 
 ## Estado
 
-Firmware (12/12/2026): a leitura dos sensores veio do Sabiá, onde já funciona na placa. BME280 ou BMP280 (acha sozinho qual é), luz (VEML7700), pluviômetro e anemômetro (média de 2 min e rajada), com calibração em Ajustes > Estação. Também tem gráfico de temperatura e envio ao Ninho por ESP-NOW. A placa C6 ainda não foi testada. Falta raio, biruta, LoRa e energia solar. **As peças só serão compradas depois que o João-de-Barro estiver pronto.**
+Firmware (12/12/2026): a leitura dos sensores veio do Sabiá, onde já funciona na placa. BME280 ou BMP280 (acha sozinho qual é), luz (VEML7700), pluviômetro e anemômetro (média de 2 min e rajada), com calibração em Ajustes > Estação. Também tem gráfico de temperatura e envio ao Ninho por ESP-NOW. Placa: ESP32-S3, com os mesmos pinos de estação do Sabiá; ainda não testada. Falta raio, biruta, LoRa e energia solar. **As peças só serão compradas depois que o João-de-Barro estiver pronto.**
 
 ## Documentação e código
 

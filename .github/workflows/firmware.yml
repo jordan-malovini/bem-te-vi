@@ -1,8 +1,8 @@
 # Compila o firmware do BEM-TE-VI e publica os arquivos prontos para gravar
 # na página de Releases ("Firmware mais recente").
 #
-#   bem-te-vi-esp32c6-completo.bin  -> gravar no endereço 0x0 (placa nova ou apagada)
-#   bem-te-vi-esp32c6-app.bin       -> só o programa: gravar pelo Wi-Fi (Ajustes > Sistema)
+#   bem-te-vi-esp32s3-completo.bin  -> gravar no endereço 0x0 (placa nova ou apagada)
+#   bem-te-vi-esp32s3-app.bin       -> só o programa: gravar pelo Wi-Fi (Ajustes > Sistema)
 
 name: Firmware
 
@@ -40,9 +40,9 @@ jobs:
         working-directory: firmware
         run: pio test -e native
 
-      - name: Compilar para ESP32-C6
+      - name: Compilar para ESP32-S3
         working-directory: firmware
-        run: pio run -e esp32c6
+        run: pio run -e esp32s3
 
       - name: Página montada está em dia
         run: git diff --exit-code firmware/data/index.html || (echo "Rode a compilação e faça commit de firmware/data/index.html" && exit 1)
@@ -50,18 +50,18 @@ jobs:
       - name: Montar o arquivo completo (0x0)
         working-directory: firmware
         run: |
-          B=.pio/build/esp32c6
+          B=.pio/build/esp32s3
           BOOT_APP0=$(find ~/.platformio/packages -path '*framework-arduinoespressif32/tools/partitions/boot_app0.bin' | head -1)
           mkdir -p saida
-          python -m esptool --chip esp32c6 merge-bin -o saida/bem-te-vi-esp32c6-completo.bin \
+          python -m esptool --chip esp32s3 merge-bin -o saida/bem-te-vi-esp32s3-completo.bin \
             --flash-mode keep --flash-freq keep --flash-size keep \
             0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT_APP0" 0x10000 $B/firmware.bin
-          cp $B/firmware.bin saida/bem-te-vi-esp32c6-app.bin
+          cp $B/firmware.bin saida/bem-te-vi-esp32s3-app.bin
           ls -l saida
 
       - uses: actions/upload-artifact@v4
         with:
-          name: firmware-esp32c6
+          name: firmware-esp32s3
           path: firmware/saida/*.bin
 
       - name: Publicar em Releases
@@ -71,10 +71,10 @@ jobs:
         run: |
           NOTAS="Compilado de ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) em $(date -u +%d/%m/%Y).
 
-          - bem-te-vi-esp32c6-completo.bin: gravar no endereço 0x0 (ex.: https://espressif.github.io/esptool-js/).
-          - bem-te-vi-esp32c6-app.bin: só o programa, para gravar pelo Wi-Fi (Ajustes > Sistema)."
+          - bem-te-vi-esp32s3-completo.bin: gravar no endereço 0x0 (ex.: https://espressif.github.io/esptool-js/).
+          - bem-te-vi-esp32s3-app.bin: só o programa, para gravar pelo Wi-Fi (Ajustes > Sistema)."
           if gh release view firmware-mais-recente >/dev/null 2>&1; then
             gh release delete firmware-mais-recente --yes --cleanup-tag
           fi
           gh release create firmware-mais-recente firmware/saida/*.bin \
-            --target "$GITHUB_SHA" --title "Firmware mais recente (ESP32-C6)" --notes "$NOTAS" --latest
+            --target "$GITHUB_SHA" --title "Firmware mais recente (ESP32-S3)" --notes "$NOTAS" --latest
