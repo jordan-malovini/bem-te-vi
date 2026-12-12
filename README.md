@@ -53,7 +53,7 @@ A maioria dos sensores fica no I2C (dois pinos para todos). Chuva e vento usam u
 
 ## Estado
 
-Estrutura pronta e firmware inicial (11/12/2026), ainda não testado na placa: BME280, pluviômetro, anemômetro, gráfico de temperatura e envio ao Ninho por ESP-NOW. Falta luz, raio, biruta, LoRa e energia solar. **As peças só serão compradas depois que o João-de-Barro estiver pronto.**
+Firmware (12/12/2026): a leitura dos sensores veio do Sabiá, onde já funciona na placa. BME280 ou BMP280 (acha sozinho qual é), luz (VEML7700), pluviômetro e anemômetro (média de 2 min e rajada), com calibração em Ajustes > Estação. Também tem gráfico de temperatura e envio ao Ninho por ESP-NOW. A placa C6 ainda não foi testada. Falta raio, biruta, LoRa e energia solar. **As peças só serão compradas depois que o João-de-Barro estiver pronto.**
 
 ## Documentação e código
 

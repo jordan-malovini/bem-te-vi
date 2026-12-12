@@ -9,9 +9,26 @@
   "senha_padrao": "bemtevi1234",
   "senha_wifi_padrao": "bemtevi1234",
   "guias": [
-    {"id": "clima", "titulo": "Painel"},
-    {"id": "historico", "titulo": "Histórico"}
+    {
+      "id": "clima",
+      "titulo": "Painel"
+    },
+    {
+      "id": "historico",
+      "titulo": "Histórico"
+    }
   ],
-  "ajustes": ["identificacao", "rede", "data-hora", "seguranca", "sistema"],
-  "padrao": {}
+  "ajustes": [
+    "identificacao",
+    "estacao",
+    "rede",
+    "data-hora",
+    "seguranca",
+    "sistema"
+  ],
+  "padrao": {
+    "mm_por_basculada": 0.2,
+    "vento_ms_por_hz": 0.667,
+    "ajuste_temp_c": 0
+  }
 }
