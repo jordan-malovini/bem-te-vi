@@ -22,6 +22,7 @@
     "identificacao",
     "estacao",
     "rede",
+    "nuvem",
     "data-hora",
     "seguranca",
     "sistema"

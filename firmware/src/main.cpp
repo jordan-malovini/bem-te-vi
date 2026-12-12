@@ -4,9 +4,10 @@
 //   - BME280 ou BMP280 (acha sozinho qual é) e VEML7700 (luz): src/sensores.cpp
 //   - anemômetro: média de 2 min e rajada de 3 s nos últimos 10 min (JanelaVento)
 //   - pluviômetro: um pulso por basculada, com filtro de repique de 80 ms
-// Mais a base comum (rede, página, ajustes), gráfico de temperatura das
-// últimas 48 h na memória, e a cada minuto clima e vento por ESP-NOW para o
-// Ninho. Próximos passos: raio (AS3935), biruta, LoRa, energia solar e dormir
+// O registro (um arquivo por dia na memória da placa), o histórico dos
+// gráficos, a planilha CSV e o envio ao Google Drive também são do Sabiá:
+// src/registro.cpp. A estação funciona sozinha, sem o Ninho; a cada minuto
+// também manda clima e vento por ESP-NOW para quem estiver ouvindo. Próximos passos: raio (AS3935), biruta, LoRa, energia solar e dormir
 // entre leituras.
 //
 // Monitor serial (115200): "i2c" lista quem responde no barramento.
@@ -20,6 +21,7 @@
 #include "Medidas.h"
 #include "Mensagem.h"
 #include "pinos.h"
+#include "registro.h"
 #include "sensores.h"
 
 // Pluviômetro (igual ao Sabiá): cada basculada fecha o reed e gera um pulso.
@@ -77,7 +79,6 @@ static bemtevi::JanelaVento janelaVento;
 static float temperatura = NAN, umidade = NAN, pressao = NAN, luz = NAN;
 static float vento = NAN, rajada = NAN, chuvaHoje = 0;
 static bemtevi::ChuvaDoDia chuvaDoDia;
-static bemtevi::Serie<96> serieTemperatura;  // 48 h a cada 30 min
 static uint32_t medidoEm = 0;
 
 // A cada leitura nova dos sensores (a cada 10 s, como no Sabiá).
@@ -89,9 +90,18 @@ static void medir() {
   if (!isnan(l.pressaoHpa) || !bemtevi::sensoresNomeClima()) pressao = l.pressaoHpa;
   luz = l.lux;
   const int32_t local = static_cast<int32_t>(comum::agora()) + comum::config().fuso_min * 60;
-  chuvaHoje = chuvaDoDia.atualizar(pulsosChuva, static_cast<uint32_t>(local / 86400), cal.mmPorBasculada);
+  const float chuvaSemHora = chuvaDoDia.atualizar(pulsosChuva, static_cast<uint32_t>(local / 86400), cal.mmPorBasculada);
+  chuvaHoje = comum::horaValida() ? bemtevi::registroChuvaHojeMm() : chuvaSemHora;
   vento = janelaVento.mediaMs(cal.ventoMsPorHz);
   rajada = janelaVento.rajadaMs(cal.ventoMsPorHz);
+  sabia::Leitura r;  // vai para o registro (média do intervalo, máxima e mínima)
+  r.tempC = l.tempC;
+  r.umidadePct = l.umidadePct;
+  r.pressaoHpa = l.pressaoHpa;
+  r.lux = l.lux;
+  r.ventoMs = vento;
+  r.rajadaMs = rajada;
+  bemtevi::registroLeitura(r);
   medidoEm = comum::agora();
 }
 
@@ -106,19 +116,7 @@ static void preencherEstado(JsonObject e) {
   if (!isnan(rajada)) c["rajada_ms"] = rajada;
   if (const char* nome = bemtevi::sensoresNomeClima()) c["sensor"] = nome;
   c["tempo"] = medidoEm;
-}
-
-static void historico(const char* serie, uint32_t desde, uint32_t ate, JsonArray pontos) {
-  if (strcmp(serie, "temperatura") != 0) return;
-  for (size_t i = 0; i < serieTemperatura.quantos(); i++) {
-    uint32_t t;
-    int16_t v;
-    serieTemperatura.ponto(i, t, v);
-    if (t < desde || t > ate) continue;
-    JsonArray p = pontos.add<JsonArray>();
-    p.add(t);
-    p.add(v);
-  }
+  bemtevi::registroEstado(e);
 }
 
 // Para o Ninho (ESP-NOW, para todos que estiverem ouvindo)
@@ -158,6 +156,7 @@ void setup() {
   Serial.println("\n[bem-te-vi] iniciando");
   Wire.begin(PINO_SDA, PINO_SCL);
   bemtevi::sensoresIniciar();
+  bemtevi::registroIniciar();
   lerCalibracao();
   pinMode(PINO_PLUVIOMETRO, INPUT_PULLUP);
   pinMode(PINO_ANEMOMETRO, INPUT_PULLUP);
@@ -166,7 +165,9 @@ void setup() {
   comum::Ganchos g;
   g.versao = "0.1";
   g.estado = preencherEstado;
-  g.historico = historico;
+  g.historico = bemtevi::registroHistorico;
+  g.rotas = bemtevi::registroRotas;
+  g.enviarNuvem = bemtevi::registroEnviarNuvem;
   g.lerAjustes = lerAjustes;
   g.gravarAjustes = gravarAjustes;
   comum::iniciar(g);
@@ -191,15 +192,12 @@ void loop() {
   comandoSerial();
   const uint32_t agoraMs = millis();
   janelaVento.tick(pulsosVento, agoraMs);
+  bemtevi::registroTick(pulsosChuva, cal.mmPorBasculada);
   if (bemtevi::sensoresTick(agoraMs, cal.ajusteTempC)) medir();
-  static uint32_t ultimoAviso = 0, ultimoPonto = 0;
+  static uint32_t ultimoAviso = 0;
   if (agoraMs - ultimoAviso > 60000u) {
     ultimoAviso = agoraMs;
     avisarNinho();
-  }
-  if (comum::horaValida() && !isnan(temperatura) && (ultimoPonto == 0 || comum::agora() - ultimoPonto >= 1800)) {
-    ultimoPonto = comum::agora();
-    serieTemperatura.guardar(ultimoPonto, static_cast<int16_t>(lroundf(temperatura * 10)));
   }
   delay(2);
 }

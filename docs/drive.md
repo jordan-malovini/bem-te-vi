@@ -1,0 +1,56 @@
+# Envio do registro ao Google Drive
+
+O BEM-TE-VI pode mandar o registro de cada dia para uma planilha no Google Drive. Quem recebe é um pequeno programa (Google Apps Script) que roda na sua conta do Google, de graça. O código dele está em [`tools/drive/Codigo.gs`](../tools/drive/Codigo.gs).
+
+**Estado:** testado com uma conta de verdade em 03/12/2026, pelo botão "Enviar agora". O envio automático depois da meia-noite ainda está em observação.
+
+## Como funciona
+
+- Depois da meia-noite, a estação envia o arquivo do dia que acabou (chuva, clima e eventos).
+- O script grava as linhas numa planilha por semana (`BEM-TE-VI 2026-S46`, por exemplo), dentro da pasta `BEM-TE-VI` do seu Drive.
+- A estação só considera o dia enviado quando o script responde que gravou. Enquanto não responde, o arquivo fica na memória da placa e o envio é tentado de novo (por até 60 dias).
+- Reenviar o mesmo dia não duplica linhas.
+- Sem internet nada se perde: a irrigação não depende do envio, e os arquivos ficam esperando.
+
+## Instalar o script (uma vez)
+
+1. Entre em [script.google.com](https://script.google.com) com a conta que vai guardar os dados. O ideal é uma conta só para o projeto.
+2. Clique em **Novo projeto** e dê o nome `BEM-TE-VI`.
+3. Apague o que estiver no editor e cole o conteúdo de `tools/drive/Codigo.gs`.
+4. Clique em **Implantar → Nova implantação**. Em "Tipo", escolha **App da Web**.
+5. Em "Executar como", deixe **Eu**. Em "Quem pode acessar", escolha **Qualquer pessoa**.
+6. Clique em **Implantar** e autorize o acesso ao Drive e às planilhas quando o Google pedir.
+7. Copie o **URL do app da Web** (termina em `/exec`).
+
+Para conferir, abra esse endereço no navegador: deve aparecer `{"ok":true,"servico":"BEM-TE-VI"}`.
+
+## Ligar na estação
+
+Na página do BEM-TE-VI, em **Ajustes → Nuvem**:
+
+1. Cole o endereço em "Endereço do Apps Script".
+2. Ligue "Enviar ao Google Drive".
+3. Escolha de quantas em quantas horas a estação confere se há dias a enviar (aceita fração: 0,1 h = 6 min).
+4. Salve.
+5. Para testar na hora, toque em **Enviar agora**: vai o registro de hoje até o momento.
+
+Em Ajustes → Nuvem aparece o último envio ou o motivo da última falha.
+
+## Painel no computador
+
+Para ver as planilhas em gráficos, use [`tools/painel`](../tools/painel/README.md).
+
+## Cuidados
+
+- **O endereço é a chave.** Quem tiver o endereço consegue gravar linhas na sua planilha (não consegue ler nada). Não publique o endereço. Se vazar, crie uma nova implantação e troque nos ajustes.
+- A estação não confere o certificado do Google ao enviar. Os dados não são sigilosos, mas é bom saber.
+- Se mudar o código do script, é preciso criar uma **nova versão** da implantação para valer.
+
+## Formato da planilha
+
+| Coluna | Conteúdo |
+| --- | --- |
+| dia | data do registro |
+| tipo | `chuva`, `clima`, `rega` ou `evento` |
+| hora | hora do acontecimento |
+| valor1 a valor5 | chuva: mm no intervalo de 10 min. Clima: máxima, mínima, umidade, pressão e luz da hora. Rega: setor e segundos. Evento: o texto. |
