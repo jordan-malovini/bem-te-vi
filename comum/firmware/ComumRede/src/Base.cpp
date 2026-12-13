@@ -118,6 +118,16 @@ void erro(int codigo, const char* mensagem) {
   responderJson(codigo, doc);
 }
 
+String identificacaoNuvem(const char* tipo) {
+  String s = String("&modulo=") + tipo + "&nome=";
+  for (const char* c = cfg.nome; *c; c++) {
+    const unsigned char b = static_cast<unsigned char>(*c);
+    if (isalnum(b) || b == '-' || b == '_' || b == '.') s += static_cast<char>(b);
+    else { char h[4]; snprintf(h, sizeof(h), "%%%02X", b); s += h; }
+  }
+  return s;
+}
+
 bool lerCorpo(JsonDocument& doc) {
   if (deserializeJson(doc, web.arg("plain"))) {
     erro(400, "JSON invalido");
