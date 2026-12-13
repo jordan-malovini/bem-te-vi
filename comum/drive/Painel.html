@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<title>Sítio</title>
+<style>
+/* Mesmas cores, componentes e navegação do SABIÁ, para os projetos terem a mesma cara. */
+:root{
+  --fundo:#F6F4EE; --cartao:#FFFFFF; --texto:#1B2A22; --suave:#55635B; --borda:#DDD8C9;
+  --trilho:#E6E2D6; --destaque:#2F6B4F; --destaque-escuro:#1F4D38; --chip:#E3EFE8;
+  --agua:#2B6CA3; --agua-fundo:#E1ECF6; --calor:#B7791F; --calor-fundo:#FBEFD9; --alerta:#B54708; --alerta-fundo:#FEF0C7;
+  --erro:#B42318; --erro-fundo:#FEE4E2; --raio:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fundo);color:var(--texto);overflow-x:hidden;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.35}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,p{margin:0}
+.oculto{display:none!important}
+.suave{color:var(--suave)}
+.pequeno{font-size:12px}
+
+/* Estrutura: celular primeiro (guias embaixo); no computador, barra lateral */
+.app{min-height:100vh;display:flex;flex-direction:column}
+.lateral{display:none}
+.conteudo{flex:1;padding:max(16px, env(safe-area-inset-top)) 16px 96px;max-width:1180px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:16px;min-width:0}
+.topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.topo>div:first-child{min-width:0}
+.marca{font-size:22px;font-weight:700;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+/* logo do Sabiá com o fundo transparente: fica sobre o fundo da página */
+.marca::before{content:"";width:34px;height:34px;flex:none;background:url(data:image/png;base64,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) center/contain no-repeat}
+.titulo-pagina{font-size:24px;font-weight:600;display:none}
+.subtitulo{margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.navinferior{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+  background:var(--cartao);border-top:1px solid var(--borda);z-index:20}
+.navinferior a,.lateral a{flex:1;text-align:center;min-height:44px;line-height:44px;border-radius:10px;text-decoration:none;color:var(--suave);font-size:14px}
+.navinferior a.ativo,.lateral a.ativo{background:var(--chip);color:var(--destaque-escuro);font-weight:600}
+.pagina{display:flex;flex-direction:column;gap:16px}
+
+@media (min-width:900px){
+  .app{flex-direction:row}
+  .lateral{display:flex;flex-direction:column;gap:6px;width:220px;padding:24px 14px;background:var(--cartao);
+    border-right:1px solid var(--borda);position:fixed;left:0;top:0;bottom:0;overflow-y:auto;z-index:10}
+  .app{padding-left:220px}
+  .lateral .marca{margin:0 12px 2px;line-height:1.1}
+  .lateral a{text-align:left;padding:0 12px;flex:none;font-size:16px}
+  .navinferior{display:none}
+  .conteudo{padding:28px 32px}
+  .topo .marca{display:none}
+  .titulo-pagina{display:block}
+}
+
+/* Elementos */
+.cartao{background:var(--cartao);border-radius:var(--raio);padding:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 10px;border-radius:999px;
+  background:var(--chip);color:var(--destaque-escuro);border:0;min-height:32px;white-space:nowrap}
+.chip .ponto{width:8px;height:8px;border-radius:50%;background:currentColor}
+.chip.alerta{background:var(--alerta-fundo);color:var(--alerta)}
+.chip.erro{background:var(--erro-fundo);color:var(--erro)}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--destaque);color:#fff;font-weight:600;font-size:14px;
+  display:inline-flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}
+.btn.claro{background:#fff;color:var(--destaque-escuro)}
+.btn.contorno{background:transparent;border:2px solid var(--destaque);color:var(--destaque)}
+.btn.contorno-branco{background:transparent;border:2px solid #fff;color:#fff}
+.btn.perigo{background:var(--erro);color:#fff;border:0}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.barra{height:8px;border-radius:4px;background:var(--trilho);overflow:hidden}
+.barra>div{height:100%;border-radius:4px;background:var(--suave);transition:width .3s}
+.titulo-secao{font-size:16px;font-weight:600}
+.linha{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.downloads{display:flex;flex-wrap:wrap;gap:8px}
+.downloads .btn{flex:1 1 140px}
+
+/* Estado do solo: cartão no mesmo padrão dos outros, com a cor só no selo e na barra */
+.estado{display:flex;flex-direction:column;gap:10px}
+.selo{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 12px;border-radius:999px;background:var(--trilho);color:var(--suave)}
+.selo::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.estado .valor{font-size:40px;font-weight:700;line-height:1.1}
+.estado .valor span{font-size:18px;font-weight:400;color:var(--suave);margin-left:2px}
+.estado.encharcado .selo{background:var(--agua-fundo);color:var(--agua)}
+.estado.encharcado .barra>div{background:var(--agua)}
+.estado.ideal .selo{background:var(--chip);color:var(--destaque-escuro)}
+.estado.ideal .barra>div{background:var(--destaque)}
+.estado.atencao .selo{background:var(--calor-fundo);color:var(--alerta)}
+.estado.atencao .barra>div{background:var(--calor)}
+.estado.critico .selo{background:var(--erro-fundo);color:var(--erro)}
+.estado.critico .barra>div{background:var(--erro)}
+.numeros{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.numero .valor{font-size:20px;font-weight:600;margin-top:4px;overflow-wrap:anywhere}
+.numero .valor span{font-size:13px;font-weight:400;color:var(--suave)}
+.numero .detalhe{margin-top:2px}
+@media (min-width:900px){
+  .numeros{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .estado .valor{font-size:48px}
+}
+
+/* Gráfico: período e navegação (como o painel do Drive do Sabiá) */
+.controles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.periodos{display:flex;gap:6px;flex:1 1 260px}
+.periodos button{flex:1;min-height:40px;border-radius:10px;border:1px solid var(--borda);background:#fff}
+.periodos button.ativo{background:var(--chip);border-color:var(--chip);color:var(--destaque-escuro);font-weight:600}
+.navegar{display:flex;align-items:center;gap:6px;flex:1 1 260px}
+.navegar button{width:44px;min-height:40px;border-radius:10px;border:1px solid var(--borda);background:#fff;font-size:20px;line-height:1}
+.navegar button:disabled{opacity:.35;cursor:default}
+.navegar span{flex:1;text-align:center;font-weight:600;font-size:14px}
+.grafico svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.grafico .dica{min-height:1.4em;margin-top:2px}
+.legenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--suave);margin-top:6px}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--trilho)}
+th{color:var(--suave);font-weight:500}
+td.num,th.num{text-align:right}
+
+/* Ajustes: grupos que abrem e fecham, como no Sabiá */
+details.grupo{background:var(--cartao);border-radius:var(--raio)}
+details.grupo>summary{list-style:none;cursor:pointer;padding:14px;min-height:52px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600}
+details.grupo>summary::-webkit-details-marker{display:none}
+details.grupo>summary::after{content:"›";font-size:22px;color:var(--suave);transform:rotate(90deg);transition:transform .15s;flex:none}
+details.grupo[open]>summary::after{transform:rotate(-90deg)}
+details.grupo>summary span{min-width:0}
+details.grupo>summary small{font-weight:400;color:var(--suave);font-size:12px;margin-left:8px}
+.campos{padding:0 14px 14px;display:grid;gap:14px}
+.campo{display:grid;gap:6px;min-width:0}
+.campo>label,.campo>.rotulo{font-size:13px;font-weight:600}
+.ajuda{font-size:12px;color:var(--suave)}
+.campo input[type=text],.campo input[type=password],.campo input[type=number],.campo input[type=time],.campo input[type=url],.campo select{
+  min-height:44px;border:1px solid var(--borda);border-radius:10px;padding:0 12px;background:#fff;width:100%;min-width:0}
+.campo input:focus,.campo select:focus{outline:2px solid var(--destaque);outline-offset:1px}
+.unidade{display:flex;align-items:center;gap:8px}
+.unidade span{color:var(--suave);font-size:13px;white-space:nowrap}
+.interruptor{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}
+.interruptor>span{display:grid;gap:2px}
+.interruptor b{font-size:13px}
+.interruptor input{appearance:none;-webkit-appearance:none;width:48px;height:28px;border-radius:999px;background:var(--trilho);position:relative;flex:none;cursor:pointer;margin:0}
+.interruptor input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.interruptor input:checked{background:var(--destaque)}
+.interruptor input:checked::after{left:23px}
+.faixa{border:1px solid var(--trilho);border-radius:10px;padding:10px 12px;display:grid;gap:10px}
+.faixa.desligada .duas{opacity:.45}
+.status-lista{display:grid;gap:10px}
+.status-lista div{display:flex;justify-content:space-between;gap:12px;font-size:14px;border-bottom:1px solid var(--trilho);padding-bottom:8px}
+.status-lista div span:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
+.aviso{font-size:13px;padding:10px 12px;border-radius:10px;background:var(--alerta-fundo);color:var(--alerta)}
+.aviso.erro{background:var(--erro-fundo);color:var(--erro)}
+.barra-salvar{position:fixed;left:0;right:0;bottom:calc(61px + env(safe-area-inset-bottom));z-index:15;display:flex;gap:8px;align-items:center;
+  padding:10px 16px;background:var(--texto);color:#fff}
+.barra-salvar p{flex:1;font-size:13px;min-width:0}
+.barra-salvar .btn{min-height:40px}
+@media (min-width:900px){.barra-salvar{left:220px;bottom:0}}
+
+/* Diálogos e avisos */
+dialog{border:0;border-radius:16px;padding:20px;width:min(420px,calc(100vw - 32px));color:var(--texto)}
+dialog::backdrop{background:rgba(27,42,34,.45)}
+dialog h2{font-size:18px;margin-bottom:6px}
+dialog .acoes-dialogo{display:flex;gap:8px;margin-top:18px}
+dialog .acoes-dialogo .btn{flex:1}
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--texto);color:#fff;
+  padding:10px 16px;border-radius:10px;font-size:14px;z-index:50;max-width:calc(100vw - 32px)}
+
+/* Guias: com muitas guias (Ninho), as de baixo ficam mais estreitas */
+.navinferior.muitas a{font-size:12px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Cartão de guia ainda em construção */
+.construcao{border:2px dashed var(--borda);background:transparent}
+/* Listas simples (setores, sensores, módulos) */
+.lista{display:grid;gap:8px}
+.lista .item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--trilho);border-radius:10px}
+.lista .item b{font-weight:600}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.graficos{display:grid;gap:12px}  /* um gráfico por linha, de ponta a ponta (padrão de todos os módulos) */
+#soloSensores{grid-template-columns:repeat(var(--colunas-cel,2),minmax(0,1fr))}
+@media (min-width:900px){#soloSensores{grid-template-columns:repeat(var(--colunas,2),minmax(0,1fr))}}
+/* ?embutido: só os Ajustes, dentro do Ninho (sem menu, sem cabeçalho) */
+html.embutido .lateral,html.embutido .navinferior,html.embutido .topo{display:none!important}
+html.embutido .app{padding-left:0!important;min-height:0!important}
+html.embutido .conteudo{padding:0 0 80px!important;max-width:none}
+html.embutido body{background:transparent}
+html.embutido .barra-salvar{position:sticky!important;left:0!important;bottom:0!important;margin-top:12px}
+/* Ninho: cartões dos módulos no Painel */
+.cartoes-modulos{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media (min-width:700px){.cartoes-modulos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1200px){.cartoes-modulos{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.cartao.modulo{display:flex;flex-direction:column;gap:6px}
+.cartao.modulo h3{margin:2px 0 0;font-size:18px}
+.cartao.modulo p{margin:0}
+.cartao.modulo a{color:var(--destaque);text-decoration:none;font-weight:600;margin-top:4px}
+.cartao.modulo.fora{opacity:.75}
+.cartao.modulo.com-erro{box-shadow:inset 3px 0 0 var(--erro)}
+.cartao.modulo .selo.no-ar{background:var(--chip);color:var(--destaque-escuro)}
+/* Ajustes › Módulos: botões pequenos ao lado de cada módulo */
+.acoes-item{display:flex;gap:8px;flex:none}
+.acoes-item .btn{width:auto;min-height:36px;padding:6px 12px;font-size:13px}
+/* Ajustes de cada módulo (formulário montado a partir do /api/config dele) */
+.editor-modulo{display:flex;flex-direction:column;gap:12px}
+.editor-modulo .campos{display:flex;flex-direction:column;gap:12px;padding:4px 0 8px 12px;border-left:2px solid var(--trilho);margin-left:2px}
+details.item-ajuste>summary{cursor:pointer;font-weight:600;font-size:14px;padding:8px 0}
+.subgrupo{display:flex;flex-direction:column;gap:2px}
+.vetor{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.vetor .campo>label{font-size:11px;font-weight:400;color:var(--suave)}
+.dias{display:flex;gap:6px;flex-wrap:wrap}
+.dias label{display:flex;flex-direction:column;align-items:center;font-size:12px;gap:2px}
+/* Histórico: relatório, conferência e impressão */
+.relatorio-previa{width:100%;height:900px;border:1px solid var(--trilho);border-radius:10px;background:#E9E6DD;display:block}
+.tabela{border-collapse:collapse;width:100%;font-size:13px}
+.tabela th,.tabela td{padding:6px 8px;border-bottom:1px solid var(--trilho);text-align:left;white-space:nowrap}
+.tabela th{font-weight:600;color:var(--suave)}
+.tabela td.falta{color:var(--erro);font-weight:600}
+}
+.seletor{border:1px solid var(--trilho);border-radius:10px;padding:6px 10px;background:var(--cartao);font:inherit;font-size:13px;color:inherit}
+/* Gráficos: escolha das séries */
+.escolha-series{display:flex;flex-direction:column;gap:8px}
+.linha-series{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.linha-series>span:first-child{min-width:120px}
+.linha-series>span:last-child{display:flex;flex-wrap:wrap;gap:6px}
+.chip-serie{border:1px solid var(--borda);background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;color:inherit}
+.chip-serie.ativo{background:var(--chip);border-color:var(--chip);color:var(--destaque-escuro);font-weight:600}
+.periodos button{min-width:0}
+/* Mapa do sítio */
+.mapa{position:relative;width:100%;aspect-ratio:16/10;border-radius:12px;overflow:hidden;touch-action:none;
+  background-color:#EEF2EA;background-image:linear-gradient(var(--trilho) 1px,transparent 1px),linear-gradient(90deg,var(--trilho) 1px,transparent 1px);background-size:40px 40px}
+.mapa.com-foto{background-color:#ddd;background-size:100% 100%;background-repeat:no-repeat}
+.mapa-vazio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--suave);font-size:14px}
+.ponto-mapa{position:absolute;transform:translate(-9px,-9px);display:flex;align-items:center;gap:6px;pointer-events:auto}
+.ponto-mapa i{width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);background:var(--destaque);flex:none}
+.ponto-mapa span{background:rgba(255,255,255,.92);border-radius:8px;padding:2px 8px;font-size:12px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.ponto-mapa.encharcado i{background:var(--agua)}
+.ponto-mapa.atencao i{background:var(--calor)}
+.ponto-mapa.critico i{background:var(--erro)}
+.ponto-mapa.regando i{background:var(--agua)}
+.ponto-mapa.fora i{background:#9A9A9A}
+.ponto-mapa.arrastavel{cursor:grab}
+.ponto-mapa.arrastavel i{outline:2px dashed var(--destaque);outline-offset:2px}
+.erro-texto{color:var(--erro)}
+/* Rega: o mesmo desenho do Painel do Sabiá Lite (destaque, fila e cartões dos setores) */
+.controlador{display:flex;flex-direction:column;gap:14px}
+.destaque{background:var(--destaque);color:#fff;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.destaque .grande{font-size:20px;font-weight:600;margin:2px 0 0}
+.destaque .barra{height:8px;background:rgba(255,255,255,.3)}
+.destaque .barra>div{background:#fff}
+.destaque .acoes{display:flex;gap:8px}
+.destaque .acoes .btn{flex:1}
+.destaque.parado{background:var(--cartao);color:var(--texto)}
+.destaque .btn.claro{background:rgba(255,255,255,.35);color:#fff;border:0}
+.destaque .btn.contorno-branco{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.7)}
+.bomba{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.18)}
+.bomba .ponto{width:8px;height:8px;border-radius:50%;background:#9BE3B5}
+.bomba.desligada .ponto{background:rgba(255,255,255,.5)}
+.fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.fila .item{display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.18);border-radius:999px;padding:2px 4px 2px 10px}
+.fila .item button{border:0;background:transparent;color:#fff;width:28px;height:28px;border-radius:50%;font-size:16px;line-height:1;cursor:pointer}
+@media (min-width:900px){
+  .destaque{flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:18px 20px}
+  .destaque .info{flex:1 1 360px}
+  .destaque .acoes{flex:0 0 auto}
+  .destaque .acoes .btn{flex:none;padding:0 18px}
+  .destaque .fila{flex-basis:100%}
+}
+.setores{display:grid;gap:10px}
+@media (min-width:900px){.setores{grid-template-columns:1fr 1fr}}
+.cartao.setor{display:flex;align-items:center;gap:12px;border:2px solid transparent}
+.cartao.setor.regando{border-color:var(--destaque)}
+.cartao.setor.inativo{opacity:.6}
+.setor .corpo{flex:1;min-width:0}
+.setor .nome{font-weight:600;font-size:15px;margin:0}
+.setor .situacao{font-size:12px;color:var(--suave);margin:2px 0 0}
+.setor.regando .situacao{color:var(--destaque-escuro)}
+.setor .btn{width:auto;flex:none;padding:0 16px}
+.pequeno-btn{width:auto;min-height:36px;padding:0 12px;font-size:13px}
+.pausa-chuva{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pausa-chuva>div:first-child{flex:1 1 220px}
+.pausa-chuva .campo{width:140px}
+.pausa-chuva .btn{width:auto;padding:0 18px}
+/* Ajustes de cada módulo: a tela de Ajustes do próprio módulo, embutida */
+/* Ajustes › Configurar módulos: um cartão por módulo; tocar abre a tela só dele */
+.cartoes-config{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+@media (min-width:700px){.cartoes-config{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1200px){.cartoes-config{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.config-modulo{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border:1px solid transparent;cursor:pointer;font:inherit;color:inherit;width:100%}
+.config-modulo>span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.config-modulo b{font-size:15px}
+.config-modulo .seta{font-size:24px;color:var(--suave);line-height:1}
+.config-modulo:hover{border-color:var(--destaque)}
+.config-modulo.fora{opacity:.75}
+#formAjustes.vendo-modulo>*:not(#telaModulo){display:none!important}
+.tela-modulo-caixa{display:flex;flex-direction:column;gap:12px}
+.cabeca-modulo{display:flex;align-items:center;gap:14px}
+.cabeca-modulo h3{margin:0;font-size:20px}
+.cabeca-modulo p{margin:2px 0 0}
+.cabeca-modulo .voltar{width:auto;padding:0 14px;flex:none}
+.tela-modulo-caixa .corpo-modulo{display:flex;flex-direction:column;gap:12px}
+.situacao-config{border-radius:10px;padding:10px 14px;font-size:13px;background:var(--chip);color:var(--destaque-escuro)}
+.situacao-config.pendente{background:var(--alerta-fundo);color:var(--alerta)}
+.situacao-config.erro{background:#FDECEA;color:var(--erro)}
+.alerta-texto{color:var(--alerta);font-weight:600}
+.barra-modulo{position:sticky;bottom:12px;z-index:5;display:flex;gap:8px;align-items:center;background:var(--cartao);border:1px solid var(--trilho);border-radius:12px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.barra-modulo p{flex:1;margin:0;font-size:13px}
+.barra-modulo .btn{width:auto;padding:0 16px}
+@media (max-width:899px){.barra-modulo{bottom:76px}}
+
+/* Mapa do sítio (guia Solo) */
+.sitio{margin-bottom:12px}
+.sitio-topo{align-items:flex-start;gap:10px}
+.sitio-botoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sitio-botoes .btn{width:auto;padding:0 14px}
+.sitio-botoes .esp{flex:1}
+.sitio-edicao{margin-top:10px}
+.sitio-corpo{display:flex;gap:12px;margin-top:10px}
+.sitio-mapa{flex:1;height:460px;border-radius:12px;overflow:hidden;background:#d9ddd6;position:relative;z-index:0}
+.sitio.editando .sitio-mapa{cursor:crosshair}
+.sitio-aviso{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--suave);font-size:14px}
+.sitio-painel{width:280px;flex:none;display:flex;flex-direction:column;gap:8px;max-height:460px;overflow:auto}
+.sitio-linha{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+.sitio-linha i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--trilho)}
+.sitio-linha b,.sitio-linha .btn{margin-left:auto}
+.sitio-linha .btn{width:auto;min-height:30px;padding:0 10px;font-size:12px}
+.sitio-marcar{display:flex;gap:8px;align-items:center;font-size:14px;padding:4px 0}
+.sitio-legenda{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px;color:var(--suave)}
+.sitio-legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.sitio-dica{font:13px/1.35 inherit;min-width:170px}
+.sitio-dica .sitio-linha{padding:1px 0}
+.leaflet-tooltip.sitio-rotulo{background:transparent;border:0;box-shadow:none;color:#fff;font-weight:600;font-size:12px;text-shadow:0 1px 3px #000}
+.leaflet-tooltip.sitio-rotulo::before{display:none}
+.sitio-modulo span{display:flex;width:28px;height:28px;border-radius:50%;border:2px solid #fff;color:#fff;font:700 13px/24px system-ui;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.sitio-vertice{background:#fff;border:2px solid #2F6B4F;border-radius:50%}
+@media (max-width:899px){.sitio-corpo{flex-direction:column}.sitio-mapa{height:360px}.sitio-painel{width:auto;max-height:none}}
+
+body{padding:16px}
+.app-drive{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.abas-drive{display:flex;flex-wrap:wrap;gap:8px}
+.abas-drive button{border:1px solid var(--trilho);background:var(--cartao);border-radius:999px;padding:8px 16px;font:inherit;cursor:pointer}
+.abas-drive button.ativo{background:var(--chip);color:var(--destaque-escuro);border-color:transparent;font-weight:600}
+.resumo-drive{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.resumo-drive .valor{font-size:26px;font-weight:600;margin:4px 0}
+.resumo-drive .valor span{font-size:14px;color:var(--suave);margin-left:2px}
+.tabela-regas{width:100%;border-collapse:collapse;font-size:14px}
+.tabela-regas th,.tabela-regas td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--trilho)}
+.tabela-regas td.n{text-align:right;font-variant-numeric:tabular-nums}
+.totais-regas{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="app-drive">
+  <header class="topo"><div><h2 class="titulo-pagina">Sítio</h2><p class="suave pequeno">Todos os módulos, lidos do Google Drive</p></div>
+    <span class="chip" id="chip"><span class="ponto"></span><span id="chipTexto">Lendo o Drive…</span></span></header>
+  <div class="abas-drive" id="abas"></div>
+  <div class="resumo-drive" id="resumo"></div>
+  <div class="cartao oculto" id="cartaoRegas"><p class="titulo-secao">Regas dos últimos 7 dias</p><div class="totais-regas" id="totaisRegas"></div>
+    <div style="overflow:auto;max-height:340px"><table class="tabela-regas"><thead><tr><th>Dia</th><th>Hora</th><th>Módulo</th><th>Setor</th><th style="text-align:right">Minutos</th></tr></thead><tbody id="linhasRegas"></tbody></table></div></div>
+  <div id="graficosGeral" style="display:flex;flex-direction:column;gap:12px"></div>
+</div>
+<script>
+"use strict";
+// O mínimo das páginas que o gráfico usa
+const $ = id => document.getElementById(id);
+const texto = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const num = (v, casas = 0) => Number(v).toLocaleString("pt-BR", {minimumFractionDigits: casas, maximumFractionDigits: casas});
+/* =====================================================================
+   GRÁFICO GERAL do Ninho: várias séries de vários módulos, Dia, Semana, Mês, Ano ou Tudo.
+   Um quadro por unidade (%, °C, mm...), as linhas de cada série com uma cor, e ao passar
+   o dedo aparece o valor de todas no mesmo instante.
+   Serve na página do Ninho (dados do /api/historico) e no painel do Drive
+   (tools/painel-drive, dados das planilhas): quem usa passa buscar() e series().
+     criarGraficoGeral(raiz, {
+       series: () => [{chave: "bemtevi.temperatura", modulo: "Estação", rotulo: "Temperatura", unidade: "°C"}],
+       buscar: async (chave, t0, t1) => [[tempo, valor], ...],
+       agora: () => segundos,
+       guardar: "ninho_graficos"   // onde lembrar as séries escolhidas (localStorage)
+     })
+   ===================================================================== */
+const CORES_GRAFICO = ["#2F6B4F", "#2B6CA3", "#B7791F", "#B42318", "#6B4FA0", "#1F8A8A", "#8A5A2B", "#C2185B"];
+const NOMES_UNIDADE = {"%": "Umidade (%)", "°C": "Temperatura (°C)", mm: "Chuva (mm)", "m/s": "Vento (m/s)", mV: "Bateria (mV)",
+  hPa: "Pressão (hPa)", lux: "Luz (lux)", setor: "Rega (setor regando)"};
+const SERIES_POR_TIPO = {
+  joaodebarro: [["umidade", "Umidade do solo", "%"], ["bateria_mv", "Bateria", "mV"]],
+  bemtevi: [["temperatura", "Temperatura", "°C"], ["umidade", "Umidade do ar", "%"], ["chuva", "Chuva do dia", "mm"],
+    ["vento", "Vento", "m/s"], ["rajada", "Rajada", "m/s"], ["pressao", "Pressão", "hPa"], ["luz", "Luz", "lux"],
+    ["raio", "Raios (distância)", "km"], ["raios", "Raios no dia", "raios"]],
+  sabia: [["setor", "Setor regando", "setor"], ["temperatura", "Temperatura", "°C"], ["umidade", "Umidade do ar", "%"], ["chuva", "Chuva do dia", "mm"], ["vento", "Vento", "m/s"]],
+  sabialite: [["setor", "Setor regando", "setor"]]
+};
+
+function criarGraficoGeral(raiz, op) {
+  const g = {periodo: "semana", desloc: 0, cache: new Map(), escolhidas: null, dados: []};
+  try { g.escolhidas = JSON.parse(localStorage.getItem(op.guardar) || "null"); } catch (e) {}
+  raiz.innerHTML = `
+    <div class="cartao"><p class="titulo-secao" style="margin-bottom:8px">O que mostrar</p><div class="escolha-series" data-escolha></div></div>
+    <div class="controles">
+      <div class="periodos">${[["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"], ["ano", "Ano"], ["tudo", "Tudo"]].map(([p, n]) => `<button type="button" data-p="${p}">${n}</button>`).join("")}</div>
+      <div class="navegar"><button type="button" data-antes aria-label="Período anterior">‹</button><span data-rotulo></span><button type="button" data-depois aria-label="Próximo período">›</button></div>
+    </div>
+    <div data-quadros style="display:flex;flex-direction:column;gap:12px"></div>`;
+  const q = s => raiz.querySelector(s);
+  const DURACAO = {dia: 1, semana: 7, mes: 30, ano: 365};
+
+  function periodo() {
+    const agora = op.agora();
+    if (g.periodo === "tudo") return {t0: 1704067200, t1: agora, rotulo: "Tudo"};
+    const meia = new Date(agora * 1000); meia.setHours(0, 0, 0, 0);
+    const fim = meia.getTime() / 1000 + 86400 + g.desloc * DURACAO[g.periodo] * 86400;
+    const t0 = fim - DURACAO[g.periodo] * 86400;
+    const f = t => new Date(t * 1000).toLocaleDateString("pt-BR", {day: "numeric", month: "short"}).replace(".", "");
+    const rotulo = g.periodo === "dia" ? (g.desloc === 0 ? "Hoje" : g.desloc === -1 ? "Ontem" : f(t0)) :
+      g.desloc === 0 ? "Últimos " + DURACAO[g.periodo] + " dias" : f(t0) + " a " + f(fim - 1);
+    return {t0, t1: Math.min(fim, agora + 60), rotulo};
+  }
+
+  function series() { return op.series(); }
+  function escolhidas() {
+    const todas = series();
+    if (!g.escolhidas) {
+      const preferidas = todas.filter(s => /umidade do solo|temperatura|chuva/i.test(s.rotulo));
+      g.escolhidas = (preferidas.length ? preferidas : todas).slice(0, 6).map(s => s.chave);
+    }
+    return todas.filter(s => g.escolhidas.includes(s.chave));
+  }
+
+  g.desenharEscolha = () => {
+    const porModulo = {};
+    for (const s of series()) (porModulo[s.modulo] = porModulo[s.modulo] || []).push(s);
+    const html = Object.keys(porModulo).map(m => `<div class="linha-series"><span class="suave pequeno">${texto(m)}</span><span>${porModulo[m].map(s =>
+      `<button type="button" class="chip-serie${g.escolhidas && g.escolhidas.includes(s.chave) ? " ativo" : ""}" data-serie="${texto(s.chave)}">${texto(s.rotulo)}</button>`).join("")}</span></div>`).join("")
+      || `<p class="suave">Nenhum módulo com registro ainda.</p>`;
+    if (q("[data-escolha]").innerHTML !== html) q("[data-escolha]").innerHTML = html;
+  };
+
+  async function pontos(chave, t0, t1) {
+    const k = chave + "|" + t0 + "|" + t1;
+    if (!g.cache.has(k)) g.cache.set(k, op.buscar(chave, t0, t1).catch(() => []));
+    return g.cache.get(k);
+  }
+
+  g.desenhar = async () => {
+    escolhidas();
+    g.desenharEscolha();
+    const per = periodo();
+    raiz.querySelectorAll(".periodos button").forEach(b => b.classList.toggle("ativo", b.dataset.p === g.periodo));
+    q("[data-rotulo]").textContent = per.rotulo;
+    q("[data-depois]").disabled = g.desloc >= 0 || g.periodo === "tudo";
+    q("[data-antes]").disabled = g.periodo === "tudo";
+    const lista = escolhidas();
+    if (!lista.length) { q("[data-quadros]").innerHTML = `<div class="cartao"><p class="suave">Escolha acima o que mostrar.</p></div>`; return; }
+    const dados = await Promise.all(lista.map((s, k) => pontos(s.chave, per.t0, per.t1).then(p => ({s, cor: CORES_GRAFICO[k % CORES_GRAFICO.length], p}))));
+    if (periodo().t0 !== per.t0) return;  // a pessoa já mudou de período
+    g.dados = dados;
+    g.per = per;
+    const unidades = [...new Set(dados.map(d => d.s.unidade))];
+    q("[data-quadros]").innerHTML = unidades.map(u => `<div class="cartao grafico" data-unidade="${texto(u)}">
+      <div class="linha" style="margin-bottom:6px"><h3 class="titulo-secao">${texto(NOMES_UNIDADE[u] || u)}</h3>
+        <div class="legenda" style="margin:0">${dados.filter(d => d.s.unidade === u).map(d => `<span><i style="background:${d.cor}"></i>${texto(d.s.modulo)} · ${texto(d.s.rotulo)}</span>`).join("")}</div></div>
+      <div data-svg></div><p class="dica suave pequeno">&nbsp;</p></div>`).join("");
+    unidades.forEach(u => desenharQuadro(u));
+  };
+
+  function desenharQuadro(u) {
+    const caixa = q(`[data-unidade="${CSS.escape(u)}"]`);
+    const ds = g.dados.filter(d => d.s.unidade === u);
+    const W = Math.max(300, caixa.querySelector("[data-svg]").clientWidth || 600), H = 170, E = 38, B = 22, T = 8;
+    const {t0, t1} = g.per;
+    let min = Infinity, max = -Infinity;
+    ds.forEach(d => d.p.forEach(([, v]) => { min = Math.min(min, v); max = Math.max(max, v); }));
+    if (u === "%") { min = 0; max = 100; }
+    if (!isFinite(min)) { min = 0; max = 1; }
+    if (u === "mm" || u === "setor" || u === "m/s" || u === "lux") min = Math.min(0, min);
+    if (max - min < 1e-6) { max += 1; min -= u === "setor" ? 0 : 1; }
+    const folga = (max - min) * 0.08;
+    if (u !== "%") { max += folga; if (min !== 0) min -= folga; }
+    const X = t => E + (t - t0) / (t1 - t0) * (W - E - 6), Y = v => T + (1 - (v - min) / (max - min)) * (H - T - B);
+    const marcas = [0, 0.25, 0.5, 0.75, 1].map(f => min + f * (max - min));
+    const casas = max - min < 10 ? 1 : 0;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+    svg += marcas.map(v => `<line x1="${E}" x2="${W - 6}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--trilho)"/><text x="${E - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--suave)">${num(v, casas)}</text>`).join("");
+    // marcas de tempo
+    const dur = t1 - t0, passo = dur <= 2 * 86400 ? 6 * 3600 : dur <= 40 * 86400 ? 86400 * Math.ceil(dur / 86400 / 8) : 86400 * 30 * Math.ceil(dur / 86400 / 30 / 8);
+    const inicio = new Date(t0 * 1000); inicio.setHours(0, 0, 0, 0);
+    for (let t = inicio.getTime() / 1000; t <= t1; t += passo) {
+      if (t < t0) continue;
+      const d = new Date(t * 1000);
+      const r = dur <= 2 * 86400 ? d.getHours() + "h" : d.getDate() + "/" + (d.getMonth() + 1);
+      svg += `<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}" stroke="var(--trilho)" stroke-dasharray="2 3"/><text x="${X(t)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--suave)">${r}</text>`;
+    }
+    for (const d of ds) {
+      if (!d.p.length) continue;
+      let caminho = "", antes = null, pontos = "";
+      const limite = Math.max(3 * 3600, dur / 40);
+      d.p.forEach(([t, v], i) => {
+        const salto = antes && t - antes[0] > limite;  // buraco no registro: não liga os pontos
+        if (u === "setor" && antes && !salto) caminho += `L${X(t).toFixed(1)},${Y(antes[1]).toFixed(1)}`;
+        caminho += (caminho && !salto ? "L" : "M") + X(t).toFixed(1) + "," + Y(v).toFixed(1);
+        // Ponto sozinho (sem vizinho perto dos dois lados): vira uma bolinha, senão não aparece
+        const prox = d.p[i + 1];
+        if ((!antes || salto) && (!prox || prox[0] - t > limite)) pontos += `<circle cx="${X(t).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" fill="${d.cor}"/>`;
+        antes = [t, v];
+      });
+      svg += `<path d="${caminho}" fill="none" stroke="${d.cor}" stroke-width="2" stroke-linejoin="round"/>${pontos}`;
+    }
+    svg += `<line data-cursor x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--texto)" stroke-width="1" opacity="0"/></svg>`;
+    caixa.querySelector("[data-svg]").innerHTML = svg;
+    const el = caixa.querySelector("svg");
+    el.onpointermove = ev => {
+      const r = el.getBoundingClientRect();
+      const t = t0 + ((ev.clientX - r.left) * W / r.width - E) / (W - E - 6) * (t1 - t0);
+      if (t < t0 || t > t1) return;
+      raiz.querySelectorAll("[data-unidade]").forEach(c => mostrarValores(c, t));
+    };
+    el.onpointerleave = () => raiz.querySelectorAll("[data-unidade]").forEach(c => {
+      c.querySelector("[data-cursor]").setAttribute("opacity", 0); c.querySelector(".dica").innerHTML = "&nbsp;";
+    });
+    caixa._X = X;
+  }
+
+  function mostrarValores(caixa, t) {
+    const u = caixa.dataset.unidade;
+    const ds = g.dados.filter(d => d.s.unidade === u);
+    const partes = ds.map(d => {
+      let melhor = null;
+      for (const p of d.p) if (!melhor || Math.abs(p[0] - t) < Math.abs(melhor[0] - t)) melhor = p;
+      if (!melhor || Math.abs(melhor[0] - t) > Math.max(3 * 3600, (g.per.t1 - g.per.t0) / 40)) return "";
+      return `<b style="color:${d.cor}">${texto(d.s.modulo)}</b> ${num(melhor[1], u === "setor" ? 0 : 1)} ${u === "setor" ? "" : texto(u)}`;
+    }).filter(Boolean);
+    const quando = new Date(t * 1000).toLocaleString("pt-BR", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"});
+    caixa.querySelector(".dica").innerHTML = quando + (partes.length ? " · " + partes.join(" · ") : " · sem registro");
+    const cursor = caixa.querySelector("[data-cursor]");
+    if (caixa._X) { cursor.setAttribute("x1", caixa._X(t)); cursor.setAttribute("x2", caixa._X(t)); cursor.setAttribute("opacity", 0.35); }
+  }
+
+  q("[data-escolha]").onclick = ev => {
+    const b = ev.target.closest("[data-serie]");
+    if (!b) return;
+    const k = b.dataset.serie;
+    g.escolhidas = g.escolhidas.includes(k) ? g.escolhidas.filter(x => x !== k) : g.escolhidas.concat(k);
+    try { localStorage.setItem(op.guardar, JSON.stringify(g.escolhidas)); } catch (e) {}
+    g.desenhar();
+  };
+  raiz.querySelector(".periodos").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; g.periodo = b.dataset.p; g.desloc = 0; g.desenhar(); };
+  q("[data-antes]").onclick = () => { g.desloc--; g.desenhar(); };
+  q("[data-depois]").onclick = () => { if (g.desloc < 0) g.desloc++; g.desenhar(); };
+  let espera;
+  window.addEventListener("resize", () => { clearTimeout(espera); espera = setTimeout(() => !raiz.closest(".oculto") && g.dados.length && g.desenhar(), 200); });
+  g.limpar = () => g.cache.clear();
+  return g;
+}
+
+
+const chamar = (fn, ...args) => new Promise((ok, falha) => google.script.run.withSuccessHandler(ok).withFailureHandler(falha)[fn](...args));
+// As abas: cada uma é um painel (o do Bem-te-vi mostra também o solo, como combinado)
+const ABAS = [
+  {id: "tudo", nome: "Tudo", tipos: null},
+  {id: "clima", nome: "Bem-te-vi", tipos: ["bemtevi", "joaodebarro"]},
+  {id: "rega", nome: "Sabiá Lite", tipos: ["sabialite", "sabia"]},
+  {id: "solo", nome: "Solo", tipos: ["joaodebarro"]},
+  {id: "ninho", nome: "Ninho", tipos: ["ninho"]}
+];
+const NOMES_TIPO = {bemtevi: "Bem-te-vi", sabialite: "Sabiá Lite", sabia: "Sabiá", joaodebarro: "João-de-Barro", ninho: "Ninho"};
+const UNID = {temp_max: "°C", temp_min: "°C", umidade: "%", chuva: "mm", vento: "m/s", rajada: "m/s", pressao: "hPa", luz: "lux", bateria: "mV"};
+const ROT = {temp_max: "Máx.", temp_min: "Mín.", umidade: "Umidade", chuva: "Chuva hoje", vento: "Vento", rajada: "Rajada", pressao: "Pressão", luz: "Luz", bateria: "Bateria", rega: "Última rega"};
+const periodos = new Map();
+let INICIO = null, aba = "tudo";
+
+function haQuanto(t) {
+  const s = Date.now() / 1000 - t;
+  if (s < 5400) return "há " + Math.max(1, Math.round(s / 60)) + " min";
+  if (s < 172800) return "há " + Math.round(s / 3600) + " h";
+  return "há " + Math.round(s / 86400) + " dias";
+}
+const dataHora = t => { const d = new Date(t * 1000); return [d.toLocaleDateString("pt-BR", {day: "2-digit", month: "2-digit"}), d.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"})]; };
+const tiposDaAba = () => (ABAS.find(a => a.id === aba) || ABAS[0]).tipos;
+const naAba = tipo => !tiposDaAba() || tiposDaAba().includes(tipo);
+
+function desenharAbas() {
+  const tem = new Set(INICIO.series.map(s => s.tipo));
+  const visiveis = ABAS.filter(a => !a.tipos || a.tipos.some(t => tem.has(t)) && (a.id !== "clima" || tem.has("bemtevi")) && (a.id !== "rega" || tem.has("sabialite") || tem.has("sabia")));
+  $("abas").innerHTML = visiveis.length > 2 ? visiveis.map(a => `<button type="button" data-aba="${a.id}" class="${a.id === aba ? "ativo" : ""}">${a.nome}</button>`).join("") : "";
+}
+
+function desenharResumo() {
+  const ms = Object.entries(INICIO.ultimos).filter(([, u]) => naAba(u.tipo));
+  $("resumo").innerHTML = ms.map(([nome, u]) => {
+    const vals = Object.entries(u.valores).filter(([, v]) => v !== null && v !== undefined);
+    const prim = vals.find(([k]) => k === "umidade" && u.tipo === "joaodebarro") || vals.find(([k]) => k === "temp_max") || vals[0];
+    return `<div class="cartao"><div class="linha"><span class="suave">${texto(nome)}</span><span class="suave pequeno">${NOMES_TIPO[u.tipo] || u.tipo}</span></div>
+      ${prim ? `<div class="valor">${typeof prim[1] === "number" ? num(prim[1], prim[1] % 1 ? 1 : 0) : texto(prim[1])}<span>${UNID[prim[0]] || ""}</span></div>` : ""}
+      <p class="suave pequeno">${vals.filter(v => v !== prim).slice(0, 3).map(([k, v]) => (ROT[k] || k) + " " + (typeof v === "number" ? num(v, v % 1 ? 1 : 0) + " " + (UNID[k] || "") : texto(v))).join(" · ")}</p>
+      <p class="suave pequeno">${haQuanto(u.t)}</p></div>`;
+  }).join("");
+}
+
+function desenharRegas() {
+  const rs = INICIO.regas.filter(() => naAba("sabialite") || naAba("sabia"));
+  $("cartaoRegas").classList.toggle("oculto", !rs.length);
+  if (!rs.length) return;
+  const tot = {};
+  rs.forEach(([, m, s, min]) => { const k = m + " · setor " + s; tot[k] = (tot[k] || 0) + min; });
+  $("totaisRegas").innerHTML = Object.entries(tot).sort().map(([k, v]) => `<span class="selo">${texto(k)}: ${num(v, v < 10 ? 1 : 0)} min</span>`).join("");
+  $("linhasRegas").innerHTML = rs.map(([t, m, s, min]) => { const [d, h] = dataHora(t); return `<tr><td>${d}</td><td>${h}</td><td>${texto(m)}</td><td>${s}</td><td class="n">${num(min, min < 10 ? 1 : 0)}</td></tr>`; }).join("");
+}
+
+function desenharGrafico() {
+  // Uma caixa nova a cada aba: o gráfico da aba anterior, se ainda estiver lendo, escreve na velha
+  $("graficosGeral").innerHTML = "";
+  const caixa = document.createElement("div");
+  caixa.style.cssText = "display:flex;flex-direction:column;gap:12px";
+  $("graficosGeral").appendChild(caixa);
+  const series = INICIO.series.filter(s => naAba(s.tipo)).map(s => Object.assign({}, s, {unidade: s.unidade || s.rotulo}));
+  const g = criarGraficoGeral(caixa, {
+    series: () => series,
+    buscar: (chave, t0, t1) => {
+      const k = t0 + "|" + t1;
+      if (!periodos.has(k)) periodos.set(k, chamar("dados", t0, t1));
+      return periodos.get(k).then(d => d[chave] || []);
+    },
+    agora: () => Math.floor(Date.now() / 1000),
+    guardar: "sitio_drive_" + aba
+  });
+  g.desenhar();
+}
+
+function desenhar() { desenharAbas(); desenharResumo(); desenharRegas(); desenharGrafico(); }
+$("abas").addEventListener("click", ev => { const b = ev.target.closest("[data-aba]"); if (b) { aba = b.dataset.aba; desenhar(); } });
+
+chamar("inicio").then(r => {
+  INICIO = r;
+  $("chipTexto").textContent = "Drive";
+  if (!r.series.length) { $("graficosGeral").innerHTML = `<div class="cartao"><p class="suave">Nenhum dado no Drive ainda. Confira se os módulos têm o endereço do script em Ajustes › Nuvem.</p></div>`; return; }
+  desenhar();
+}).catch(e => { $("chip").className = "chip erro"; $("chipTexto").textContent = "Não leu o Drive: " + e.message; });
+</script>
+</body>
+</html>
