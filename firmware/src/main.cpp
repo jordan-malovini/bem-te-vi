@@ -25,6 +25,8 @@
 #include "AjustesRadio.h"
 #include "Mensagem.h"
 #include "Raio.h"
+#include "Resumo.h"
+#include "RadioLora.h"
 #include "pinos.h"
 #include "detector_raio.h"
 #include "registro.h"
@@ -73,8 +75,10 @@ static void lerAjustes(JsonObject c) {
   c["raio_ruido"] = ajRaio.ruido;
   c["raio_sintonia"] = ajRaio.sintonia;
   c["raio_mascarar"] = ajRaio.mascarar;
+  comum::loraLerConfig(c);  // pinos do rádio LoRa (Ajustes > Rádio LoRa)
 }
 static const char* gravarAjustes(JsonVariantConst c) {
+  if (const char* e = comum::loraAplicarConfig(c)) return e;
   bemtevi::Calibracao nova = cal;
   if (c["mm_por_basculada"].is<float>()) nova.mmPorBasculada = c["mm_por_basculada"];
   if (c["vento_ms_por_hz"].is<float>()) nova.ventoMsPorHz = c["vento_ms_por_hz"];
@@ -112,6 +116,7 @@ static const char* gravarAjustes(JsonVariantConst c) {
 // Raio (AS3935): os últimos na memória para o cartão, cada um no registro do dia.
 static bemtevi::RaiosRecentes raios;
 static uint16_t interferenciasHoje = 0, ruidoAltoHoje = 0, raiosParaNinho = 0;
+static bool raioPerto = false;  // raio a 10 km ou menos: avisa o Ninho já, sem esperar os 5 min
 static uint32_t diaDosContadores = 0;
 static void tratarRaio(const bemtevi::EventoRaio& ev) {
   const uint32_t dia = comum::agora() / 86400;
@@ -125,6 +130,7 @@ static void tratarRaio(const bemtevi::EventoRaio& ev) {
       raios.registrar(comum::agora(), ev.km);
       bemtevi::registroRaio(ev.km, ev.energia);
       if (raiosParaNinho < 255) raiosParaNinho++;
+      if (ev.km <= 10) raioPerto = true;
       Serial.printf("Raio a %u km (energia %lu)\r\n", ev.km, static_cast<unsigned long>(ev.energia));
       break;
     case bemtevi::TipoRaio::Interferencia:
@@ -143,6 +149,7 @@ static float temperatura = NAN, umidade = NAN, pressao = NAN, luz = NAN;
 static float vento = NAN, rajada = NAN, chuvaHoje = 0;
 static bemtevi::ChuvaDoDia chuvaDoDia;
 static uint32_t medidoEm = 0;
+static bemtevi::Resumo resumo;  // o que vai ao Ninho a cada 5 min (lib/Medidas/src/Resumo.h)
 
 // A cada leitura nova dos sensores (a cada 10 s, como no Sabiá).
 static void medir() {
@@ -165,6 +172,7 @@ static void medir() {
   r.ventoMs = vento;
   r.rajadaMs = rajada;
   bemtevi::registroLeitura(r);
+  resumo.somar(temperatura, umidade, pressao, luz, vento, rajada);
   medidoEm = comum::agora();
 }
 
@@ -227,25 +235,56 @@ static void iniciarRadio() {
   radioPronto = esp_now_add_peer(&p) == ESP_OK;
 }
 
-static void mandarRadio(const uint8_t* m, size_t n) { if (radioPronto) esp_now_send(TODOS, m, n); }
+// LoRa (opcional, base comum): mesmos pinos padrão de include/pinos.h, que dá para trocar em Ajustes
+static void iniciarLora() {
+  comum::PinosLora p;
+  p.sck = PINO_LORA_SCK;
+  p.miso = PINO_LORA_MISO;
+  p.mosi = PINO_LORA_MOSI;
+  p.cs = PINO_LORA_CS;
+  p.dio1 = PINO_LORA_DIO1;
+  p.reset = PINO_LORA_RESET;
+  p.busy = PINO_LORA_BUSY;
+  comum::loraIniciar(p);
+}
 
+// Tudo o que vai ao Ninho sai pelos dois caminhos: ESP-NOW (perto) e LoRa (longe, se houver)
+static void mandarRadio(const uint8_t* m, size_t n) {
+  if (radioPronto) esp_now_send(TODOS, m, n);
+  comum::loraEnviar(m, n);
+}
+
+// O que chega pelo LoRa entra na mesma fila do ESP-NOW
+static void aoReceberLora(const uint8_t* dados, size_t n) {
+  const uint8_t proximo = (filaEntra + 1) % 4;
+  if (n > comum::PEDACO_MENSAGEM_MAX || proximo == filaSai) return;
+  memcpy(filaRadio[filaEntra], dados, n);
+  filaTamanho[filaEntra] = static_cast<uint8_t>(n);
+  filaEntra = proximo;
+}
+
+// O resumo dos últimos 5 min: médias, a maior rajada, a chuva do dia e os raios desde o último aviso.
 static void avisarNinho() {
-  if (!radioPronto) return;
+  bemtevi::Resumo::Valores x = resumo.fechar();
+  if (!radioPronto && !comum::loraLigado()) return;
+  if (!x.leituras) {  // sem leitura no período (sensor sumiu): vai o último valor
+    x.temperatura = temperatura; x.umidade = umidade; x.pressao = pressao; x.vento = vento; x.rajada = rajada;
+  }
   uint8_t m[comum::TAMANHO_MENSAGEM];
   comum::DadosClima c{};
-  c.temperatura_x10 = isnan(temperatura) ? 0 : static_cast<int16_t>(lroundf(temperatura * 10));
-  c.umidade_x10 = isnan(umidade) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(umidade * 10));
-  c.pressao_x10 = isnan(pressao) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(pressao * 10));
+  c.temperatura_x10 = isnan(x.temperatura) ? 0 : static_cast<int16_t>(lroundf(x.temperatura * 10));
+  c.umidade_x10 = isnan(x.umidade) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.umidade * 10));
+  c.pressao_x10 = isnan(x.pressao) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.pressao * 10));
   c.chuva_x10 = static_cast<uint16_t>(lroundf(chuvaHoje * 10));
   comum::montarClima(m, comum::Cabecalho{comum::TipoMensagem::Clima, 1, ++numeroMensagem, 0}, c);
-  esp_now_send(TODOS, m, sizeof(m));
-  comum::DadosVento v{isnan(vento) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(vento * 10)),
-                      isnan(rajada) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(rajada * 10)),
+  mandarRadio(m, sizeof(m));
+  comum::DadosVento v{isnan(x.vento) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.vento * 10)),
+                      isnan(x.rajada) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.rajada * 10)),
                       comum::SEM_VALOR, raios.maisPertoKm(comum::agora()),
                       static_cast<uint8_t>(raiosParaNinho)};
   raiosParaNinho = 0;
   comum::montarVento(m, comum::Cabecalho{comum::TipoMensagem::Vento, 1, numeroMensagem, 0}, v);
-  esp_now_send(TODOS, m, sizeof(m));
+  mandarRadio(m, sizeof(m));
 }
 
 void setup() {
@@ -271,6 +310,7 @@ void setup() {
   g.gravarAjustes = gravarAjustes;
   comum::iniciar(g);
   iniciarRadio();
+  iniciarLora();
   medir();
 }
 
@@ -298,6 +338,7 @@ static void comandoSerial() {
 
 void loop() {
   comum::atender();
+  comum::loraAtender(aoReceberLora);
   while (filaSai != filaEntra) {
     comum::ajustesRadioReceber(filaRadio[filaSai], filaTamanho[filaSai]);
     filaSai = (filaSai + 1) % 4;
@@ -309,8 +350,10 @@ void loop() {
   bemtevi::registroTick(pulsosChuva, cal.mmPorBasculada);
   if (bemtevi::sensoresTick(agoraMs, cal.ajusteTempC)) medir();
   tratarRaio(bemtevi::raioTick(agoraMs));
+  // O primeiro aviso sai 1 min depois de ligar (o Ninho já fica sabendo da estação); depois, de 5 em 5 min
   static uint32_t ultimoAviso = 0;
-  if (agoraMs - ultimoAviso > 60000u) {
+  if (ultimoAviso == 0 ? agoraMs > 60000u : (agoraMs - ultimoAviso >= 5UL * 60UL * 1000UL || (raioPerto && agoraMs - ultimoAviso > 30000u))) {
+    raioPerto = false;
     ultimoAviso = agoraMs;
     avisarNinho();
   }

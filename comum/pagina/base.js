@@ -122,6 +122,9 @@ function mostrarEstadoBase(e) {
   definir("versao", e.versao || "–");
   if (e.nome) definir("local", e.nome + " · " + MODULO.subtitulo);
   const c = e.casa || {};
+  const lr = e.lora;  // rádio LoRa (Ajustes > Rádio LoRa), quando o módulo tem
+  definir("loraSituacao", !lr ? "–" : lr.ligado ? "funcionando" + (lr.recebidas ? " · " + lr.recebidas + " recebidas" : "") :
+    lr.nos_ajustes === false ? "desligado nos ajustes" : "não encontrado (segue sem LoRa)");
   definir("casaStatus", !c.nome ? "não configurado" : c.conectada ? "conectado (" + c.ip + ")" : "\"" + c.nome + "\": sem conexão");
   definir("enderecoCasa", c.conectada ? (c.endereco || "").replace("http://", "") + " · " + c.ip : "–");
   definir("apNome", e.ap_nome || "–");

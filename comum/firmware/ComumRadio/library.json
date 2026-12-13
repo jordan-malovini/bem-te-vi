@@ -1,0 +1,7 @@
+{
+  "name": "ComumRadio",
+  "version": "0.1.0",
+  "description": "Radio LoRa (SX1262) comum do ecossistema, com os pinos nos ajustes; opcional",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}
