@@ -1,0 +1,2 @@
+/* Bem-te-vi: no computador, um gráfico do clima por linha, de ponta a ponta. */
+@media (min-width:900px){#clima .graficos{grid-template-columns:minmax(0,1fr)}}
