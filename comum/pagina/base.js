@@ -9,8 +9,9 @@
        demo:      campos que entram no /api/estado do modo demonstração
        demoHistorico(params): pontos da série pedida no modo demonstração (ou null)
      aoValidarAjustes(fn)  fn(corpo) devolve texto de erro ou "" antes de salvar
+     prepararEstado(fn)    fn(e) arruma o /api/estado antes das guias (o Ninho junta os módulos)
    Campos de Ajustes: qualquer <input|select data-campo="nome_no_json"> é lido
-   e preenchido sozinho. data-senha: só vai se preenchido. data-escala="60":
+   e preenchido sozinho. Dentro de [data-solto] nada marca "não salvo". data-senha: só vai se preenchido. data-escala="60":
    a tela mostra o valor dividido por 60 (ex.: minutos em horas).
    ===================================================================== */
 const $ = id => document.getElementById(id);
@@ -22,11 +23,13 @@ const DIA = 86400;
 const app = {estado: null, config: null, sujo: false, pagina: "painel"};
 const GUIAS = {};
 const validadores = [];
+const preparadores = [];
 let token = "";
 try { token = localStorage.getItem(CHAVE_SESSAO) || ""; } catch (e) {}
 
 function registrarGuia(id, def) { GUIAS[id] = def; }
 function aoValidarAjustes(fn) { validadores.push(fn); }
+function prepararEstado(fn) { preparadores.push(fn); }
 
 function guardarSessao(t) {
   token = t || "";
@@ -118,6 +121,7 @@ function mostrarEstadoBase(e) {
 async function atualizar() {
   try {
     const e = await api("/api/estado");
+    for (const p of preparadores) { try { p(e); } catch (x) { console.error("preparar", x); } }
     app.estado = e;
     mostrarEstadoBase(e);
     for (const id in GUIAS) if (GUIAS[id].estado) { try { GUIAS[id].estado(e); } catch (x) { console.error(id, x); } }
@@ -190,7 +194,8 @@ function marcarSujo(v) {
   app.sujo = v;
   $("barraSalvar").classList.toggle("oculto", !(v && app.pagina === "ajustes"));
 }
-$("formAjustes").addEventListener("input", ev => { if (ev.target.type !== "file") marcarSujo(true); });
+// data-solto: campos que agem sozinhos (com botão próprio) e não entram no Salvar
+$("formAjustes").addEventListener("input", ev => { if (ev.target.type !== "file" && !ev.target.closest("[data-solto]")) marcarSujo(true); });
 
 $("btnEntrar").onclick = async () => {
   try {

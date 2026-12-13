@@ -358,6 +358,7 @@ void registroEstado(JsonObject e) {
 // Valor de uma fatia de 10 min (0 a 143) ou de um dia inteiro, x10. NAN = sem dado.
 static float daFatia(const RegistroDia& d, const char* serie, uint8_t f) {
   if (!strcmp(serie, "temperatura")) return d.tempMaxFatiaC(f);
+  if (!strcmp(serie, "temperatura_min")) return d.tempMinFatiaC(f);
   if (!strcmp(serie, "umidade")) return d.umidadeFatiaPct(f);
   if (!strcmp(serie, "pressao")) return d.pressaoFatiaHpa(f);
   if (!strcmp(serie, "luz")) return d.luxFatia(f);
@@ -369,6 +370,7 @@ static float daFatia(const RegistroDia& d, const char* serie, uint8_t f) {
 
 static float doResumo(const ResumoDia& r, const char* serie) {
   if (!strcmp(serie, "temperatura")) return r.tempMaxC;
+  if (!strcmp(serie, "temperatura_min")) return r.tempMinC;
   if (!strcmp(serie, "umidade")) return r.umidadePct;
   if (!strcmp(serie, "pressao")) return r.pressaoHpa;
   if (!strcmp(serie, "luz")) return r.luxMax;

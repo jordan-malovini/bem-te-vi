@@ -2,13 +2,29 @@
    GRÁFICO COMUM: Dia, Semana ou Mês, com ‹ › para andar entre os períodos,
    faixas coloridas atrás da linha e o valor ao passar o dedo.
    Veio do gráfico de umidade do João-de-Barro; serve para umidade, temperatura,
-   chuva etc. Uso:
+   chuva etc.
+
+   Um gráfico só (Solo):
      const g = criarGrafico("meuGrafico", {
        titulo: "Umidade", unidade: "%", min: 0, max: 100, marcasY: [0, 25, 50, 75, 100],
        faixas: () => [{de: 85, ate: 100, cor: "#2B6CA3"}, ...],
        buscar: async (t0, t1) => [[tempo, valor], ...],
        diasGuardados: 75
      });
+
+   Vários gráficos com um seletor de período só (Clima, como no Sabiá):
+     const g = criarGraficos("meusGraficos", [
+       {titulo: "Chuva", unidade: "mm", tipo: "barras", casas: 1,
+        series: [{cor: "#2B6CA3", juntar: "soma", buscar: async (t0, t1) => [...]}]},
+       {titulo: "Vento", unidade: "km/h", series: [{nome: "Vento", cor: ..., buscar}, {nome: "Rajada", juntar: "max", ...}]},
+     ], {diasGuardados: 75});
+   Cada gráfico: titulo, unidade, casas, tipo ("linha" ou "barras"), min/max/marcasY
+   (sem eles a escala se ajusta aos dados), folga (margem da escala automática),
+   faixas(), vazio (texto quando não há dado). Cada série: nome, cor, buscar(t0, t1)
+   e juntar ("media", "max", "min" ou "soma") para somar os pontos de um mesmo bloco.
+   Linhas usam blocos de 30 min (dia), 2 h (semana) e 6 h (mês); barras, 1 h no dia
+   e 1 dia na semana e no mês.
+
      g.desenhar();   // ao abrir a guia
      g.limpar();     // esquece o que foi baixado (depois de uma leitura nova)
    O HTML é só <div id="meuGrafico"></div>: o resto é criado aqui.
@@ -18,21 +34,40 @@ const dataCurta = t => { const d = new Date(t * 1000); return d.getDate() + "/" 
 const diaSemana = t => new Date(t * 1000).toLocaleDateString("pt-BR", {weekday: "short"}).replace(".", "");
 
 function criarGrafico(id, op) {
+  const def = Object.assign({}, op, {series: [{cor: "#1B2A22", juntar: "media", buscar: op.buscar}]});
+  return criarGraficos(id, [def], {diasGuardados: op.diasGuardados, sozinho: true});
+}
+
+// Escala automática: marcas "redondas" (1, 2, 2,5 ou 5 x 10^n) cobrindo os dados.
+function escalaAuto(lo, hi, zero) {
+  if (zero) lo = Math.min(0, lo);
+  if (!(hi > lo)) { hi = lo + 1; lo = zero ? lo : lo - 1; }
+  const bruto = (hi - lo) / 4, pot = Math.pow(10, Math.floor(Math.log10(bruto)));
+  const passo = [1, 2, 2.5, 5, 10].map(m => m * pot).find(p => p >= bruto);
+  const min = Math.floor(lo / passo) * passo, max = Math.ceil(hi / passo) * passo, marcas = [];
+  for (let v = min; v <= max + passo / 2; v += passo) marcas.push(Math.round(v * 1000) / 1000);
+  return {min, max, marcas};
+}
+const rotuloEixo = v => Math.abs(v) >= 10000 ? num(v / 1000) + " mil" : Number(v.toFixed(2)).toLocaleString("pt-BR", {maximumFractionDigits: 2});
+
+function criarGraficos(id, defs, op = {}) {
   const raiz = $(id);
-  const g = {periodo: "dia", desloc: 0, cache: new Map(), atual: null};
+  const g = {periodo: "dia", desloc: 0, cache: new Map()};
+  const cartao = (d, i) => `
+    <div class="cartao grafico" data-g="${i}">
+      <div class="linha" style="margin-bottom:8px"><h3 class="titulo-secao">${texto(d.titulo)} <small class="suave" style="font-weight:400">${texto(d.unidade)}</small></h3><span class="suave pequeno" data-resumo></span></div>
+      <div data-svg></div>
+      <p class="dica suave pequeno">&nbsp;</p>
+      ${d.legenda || d.series.length > 1 ? `<div class="legenda">${(d.legenda || d.series).map(l => `<span><i style="background:${l.cor}"></i>${texto(l.nome)}</span>`).join("")}</div>` : ""}
+    </div>`;
   raiz.innerHTML = `
     <div class="controles" style="margin-bottom:12px">
       <div class="periodos"><button type="button" data-p="dia" class="ativo">Dia</button><button type="button" data-p="semana">Semana</button><button type="button" data-p="mes">Mês</button></div>
       <div class="navegar"><button type="button" data-antes aria-label="Período anterior">‹</button><span data-rotulo>Hoje</span><button type="button" data-depois aria-label="Próximo período">›</button></div>
     </div>
-    <div class="cartao grafico">
-      <div class="linha" style="margin-bottom:8px"><h3 class="titulo-secao">${texto(op.titulo)} <small class="suave" style="font-weight:400">${texto(op.unidade)}</small></h3><span class="suave pequeno" data-resumo></span></div>
-      <div data-svg></div>
-      <p class="dica suave pequeno">&nbsp;</p>
-      ${op.legenda ? `<div class="legenda">${op.legenda.map(l => `<span><i style="background:${l.cor}"></i>${texto(l.nome)}</span>`).join("")}</div>` : ""}
-    </div>`;
+    <div class="${op.sozinho ? "" : "graficos"}">${defs.map(cartao).join("")}</div>`;
   const q = s => raiz.querySelector(s);
-  const casas = op.casas == null ? 0 : op.casas;
+  const cartoes = defs.map((d, i) => ({def: d, el: raiz.querySelector(`[data-g="${i}"]`), atual: null}));
 
   function periodo() {
     const agora = app.estado ? app.estado.agora : Math.floor(Date.now() / 1000);
@@ -51,12 +86,110 @@ function criarGrafico(id, op) {
     return {t0, t1: d.getTime() / 1000, bloco: 21600, agora, rotulo: r[0].toUpperCase() + r.slice(1)};
   }
 
-  async function pontos(t0, t1, agora) {
-    const chave = t0 + "-" + t1, c = g.cache.get(chave);
+  async function pontos(serie, t0, t1, agora) {
+    let mapa = g.cache.get(serie);
+    if (!mapa) g.cache.set(serie, mapa = new Map());
+    const chave = t0 + "-" + t1, c = mapa.get(chave);
     if (c && (t1 < agora - 3600 || Date.now() - c.em < 60000)) return c.pontos;
-    const p = await op.buscar(t0, Math.min(t1, agora + 60));
-    g.cache.set(chave, {pontos: p || [], em: Date.now()});
+    const p = await serie.buscar(t0, Math.min(t1, agora + 60));
+    mapa.set(chave, {pontos: p || [], em: Date.now()});
     return p || [];
+  }
+
+  // Junta os pontos em blocos: {k, t (meio do bloco), v}
+  function juntar(lista, per, barras, modo) {
+    const dia = g.periodo === "dia";
+    const blocos = new Map();
+    for (const [t, v] of lista) {
+      if (t < per.t0 || t >= per.t1 || v == null || isNaN(v)) continue;
+      let k, ini, fim;
+      if (barras && !dia) { ini = meiaNoite(t); fim = meiaNoite(ini + DIA + 3600); k = ini; }
+      else { const tam = barras ? 3600 : per.bloco; k = Math.floor((t - per.t0) / tam); ini = per.t0 + k * tam; fim = ini + tam; }
+      const b = blocos.get(k) || {ini, fim, s: 0, n: 0, max: -Infinity, min: Infinity};
+      b.s += v; b.n++; b.max = Math.max(b.max, v); b.min = Math.min(b.min, v);
+      blocos.set(k, b);
+    }
+    return [...blocos.entries()].sort((a, b) => a[0] - b[0]).map(([k, b]) => ({
+      k, ini: b.ini, fim: b.fim, t: (b.ini + b.fim) / 2,
+      v: modo === "soma" ? b.s : modo === "max" ? b.max : modo === "min" ? b.min : b.s / b.n
+    }));
+  }
+
+  function desenharCartao(c, per, dados) {
+    const d = c.def, casas = d.casas == null ? 0 : d.casas, barras = d.tipo === "barras";
+    const q = s => c.el.querySelector(s);
+    const series = d.series.map((s, i) => ({cor: s.cor || "#1B2A22", nome: s.nome || "", pts: juntar(dados[i], per, barras, s.juntar || (barras ? "soma" : "media"))}));
+    const todos = series.flatMap(s => s.pts.map(p => p.v));
+    let {min, max, marcasY} = d;
+    if (min == null || max == null) {
+      const folga = d.folga || 0;
+      const e = escalaAuto(todos.length ? Math.min(...todos) - folga : 0, todos.length ? Math.max(...todos) + folga : 1, barras || d.zero);
+      ({min, max} = e); marcasY = e.marcas;
+    }
+
+    const alvo = q("[data-svg]");
+    const W = Math.max(300, Math.round(alvo.clientWidth || 520)), H = W >= 700 ? 300 : 210, E = 44, D = 8, T = 8, B = 24;
+    const largura = W - E - D, altura = H - T - B;
+    const X = t => E + (t - per.t0) / (per.t1 - per.t0) * largura;
+    const Y = v => T + (max - Math.max(min, Math.min(max, v))) / (max - min) * altura;
+
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${texto(d.titulo)}: ${per.rotulo}">`;
+    for (const f of (d.faixas ? d.faixas() : []))
+      s += `<rect x="${E}" y="${Y(f.ate)}" width="${largura}" height="${Math.max(0, Y(f.de) - Y(f.ate))}" fill="${f.cor}" opacity=".12"/>`;
+    for (const v of marcasY) {
+      s += `<line x1="${E}" x2="${W - D}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E6E2D6"/>`;
+      s += `<text x="${E - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#55635B">${rotuloEixo(v)}</text>`;
+    }
+    const marca = (t, rot, forte) => {
+      const x = X(t);
+      s += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="${forte ? "#DDD8C9" : "#EFECE3"}"/>`;
+      if (rot) s += `<text x="${x + 3}" y="${H - 8}" font-size="11" fill="#55635B">${rot}</text>`;
+    };
+    if (g.periodo === "dia") {
+      const passo = largura / 24 >= 34 ? 1 : largura / 24 >= 17 ? 2 : largura / 24 >= 11 ? 3 : 6;
+      for (let h = 0; h < 24; h += passo) marca(per.t0 + h * 3600, h + "h", h % 6 === 0);
+    } else if (g.periodo === "semana") {
+      for (let d7 = 0; d7 < 7; d7++) { const t = meiaNoite(per.t0 + d7 * DIA + 3600); marca(t, largura / 7 >= 80 ? diaSemana(t) + " " + dataCurta(t) : diaSemana(t), true); }
+    } else {
+      const n = Math.round((per.t1 - per.t0) / DIA), pulo = largura / n >= 30 ? 1 : largura / n >= 16 ? 2 : 5;
+      for (let i = 0; i < n; i++) {
+        const t = meiaNoite(per.t0 + i * DIA + 3600), dia = new Date(t * 1000).getDate();
+        marca(t, (dia - 1) % pulo === 0 && dia <= n - (pulo > 1 ? 1 : 0) ? String(dia) : "", (dia - 1) % pulo === 0);
+      }
+    }
+    if (per.agora > per.t0 && per.agora < per.t1) s += `<line x1="${X(per.agora)}" x2="${X(per.agora)}" y1="${T}" y2="${H - B}" stroke="#8A948E"/>`;
+
+    if (todos.length) {
+      series.forEach((se, i) => {
+        if (barras) {
+          const n = series.length;
+          for (const p of se.pts) {
+            const x0 = X(p.ini), w = (X(p.fim) - x0) * 0.72, x = x0 + (X(p.fim) - x0) * 0.14 + w / n * i;
+            s += `<rect x="${x.toFixed(1)}" y="${Y(Math.max(p.v, min)).toFixed(1)}" width="${Math.max(1, w / n - 1).toFixed(1)}" height="${Math.max(0, Y(min) - Y(p.v)).toFixed(1)}" rx="1.5" fill="${se.cor}"/>`;
+          }
+          return;
+        }
+        let caminho = "", ant = null;
+        for (const p of se.pts) { caminho += (ant === null || p.k - ant > 2 ? "M" : "L") + X(p.t).toFixed(1) + " " + Y(p.v).toFixed(1); ant = p.k; }
+        s += `<path d="${caminho}" fill="none" stroke="${se.cor}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        if (se.pts.length === 1) s += `<circle cx="${X(se.pts[0].t)}" cy="${Y(se.pts[0].v)}" r="3" fill="${se.cor}"/>`;
+      });
+      const vs = series[0].pts.map(p => p.v), un = " " + d.unidade;
+      let resumo = "";
+      if (d.resumo) resumo = d.resumo(series.map(x => x.pts.map(p => p.v)));
+      else if (barras && (d.series[0].juntar || "soma") === "soma") resumo = "total " + num(vs.reduce((a, b) => a + b, 0), casas) + un;
+      else if (series.length === 1) resumo = "mín " + num(Math.min(...vs), casas) + " · média " + num(vs.reduce((a, b) => a + b, 0) / vs.length, casas) + " · máx " + num(Math.max(...vs), casas) + un;
+      q("[data-resumo]").textContent = resumo;
+    } else {
+      s += `<text x="${E + largura / 2}" y="${T + altura / 2}" text-anchor="middle" font-size="13" fill="#55635B">${texto(d.vazio || "Sem leituras neste período")}</text>`;
+      q("[data-resumo]").textContent = "";
+    }
+    s += `<line class="guia" y1="${T}" y2="${H - B}" stroke="#8A948E" stroke-dasharray="3 3" visibility="hidden"/>`;
+    if (!barras) series.forEach((se, i) => { s += `<circle class="marca-ponto" data-i="${i}" r="4" fill="#fff" stroke="${se.cor}" stroke-width="2" visibility="hidden"/>`; });
+    s += `</svg>`;
+    alvo.innerHTML = s;
+    q(".dica").innerHTML = "&nbsp;";
+    c.atual = {series, X, Y, W, casas, barras, dia: g.periodo === "dia"};
   }
 
   g.desenhar = async function () {
@@ -65,81 +198,41 @@ function criarGrafico(id, op) {
     q("[data-rotulo]").textContent = per.rotulo;
     q("[data-depois]").disabled = g.desloc >= 0;
     q("[data-antes]").disabled = per.t0 < per.agora - (op.diasGuardados || 75) * DIA;
-    let lista = [];
-    try { lista = await pontos(per.t0, per.t1, per.agora); } catch (e) {}
-    if (periodo().t0 !== per.t0) return;  // a pessoa já mudou de período
-
-    const alvo = q("[data-svg]");
-    const W = Math.max(320, Math.round(alvo.clientWidth || 520)), H = W >= 700 ? 300 : 210, E = 38, D = 8, T = 8, B = 24;
-    const largura = W - E - D, altura = H - T - B, min = op.min, max = op.max;
-    const X = t => E + (t - per.t0) / (per.t1 - per.t0) * largura;
-    const Y = v => T + (max - Math.max(min, Math.min(max, v))) / (max - min) * altura;
-
-    const blocos = new Map();
-    for (const [t, v] of lista) {
-      if (t < per.t0 || t >= per.t1) continue;
-      const k = Math.floor((t - per.t0) / per.bloco), b = blocos.get(k) || {s: 0, n: 0};
-      b.s += v; b.n++; blocos.set(k, b);
-    }
-    const serie = [...blocos.entries()].sort((a, b) => a[0] - b[0]).map(([k, b]) => ({k, t: per.t0 + (k + 0.5) * per.bloco, v: b.s / b.n}));
-
-    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${texto(op.titulo)}: ${per.rotulo}">`;
-    for (const f of (op.faixas ? op.faixas() : []))
-      s += `<rect x="${E}" y="${Y(f.ate)}" width="${largura}" height="${Math.max(0, Y(f.de) - Y(f.ate))}" fill="${f.cor}" opacity=".12"/>`;
-    for (const v of op.marcasY) {
-      s += `<line x1="${E}" x2="${W - D}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E6E2D6"/>`;
-      s += `<text x="${E - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#55635B">${v}</text>`;
-    }
-    const marca = (t, rot, forte) => {
-      const x = X(t);
-      s += `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke="${forte ? "#DDD8C9" : "#EFECE3"}"/>`;
-      if (rot) s += `<text x="${x + 3}" y="${H - 8}" font-size="11" fill="#55635B">${rot}</text>`;
-    };
-    if (g.periodo === "dia") {
-      const passo = largura / 24 >= 34 ? 1 : largura / 24 >= 17 ? 2 : 3;
-      for (let h = 0; h < 24; h += passo) marca(per.t0 + h * 3600, h + "h", h % 6 === 0);
-    } else if (g.periodo === "semana") {
-      for (let d = 0; d < 7; d++) { const t = meiaNoite(per.t0 + d * DIA + 3600); marca(t, largura / 7 >= 80 ? diaSemana(t) + " " + dataCurta(t) : diaSemana(t), true); }
-    } else {
-      const n = Math.round((per.t1 - per.t0) / DIA), pulo = largura / n >= 30 ? 1 : largura / n >= 16 ? 2 : 5;
-      for (let d = 0; d < n; d++) {
-        const t = meiaNoite(per.t0 + d * DIA + 3600), dia = new Date(t * 1000).getDate();
-        marca(t, (dia - 1) % pulo === 0 && dia <= n - (pulo > 1 ? 1 : 0) ? String(dia) : "", (dia - 1) % pulo === 0);
-      }
-    }
-    if (per.agora > per.t0 && per.agora < per.t1) s += `<line x1="${X(per.agora)}" x2="${X(per.agora)}" y1="${T}" y2="${H - B}" stroke="#8A948E"/>`;
-    if (serie.length) {
-      let d = "", ant = null;
-      for (const p of serie) { d += (ant === null || p.k - ant > 2 ? "M" : "L") + X(p.t).toFixed(1) + " " + Y(p.v).toFixed(1); ant = p.k; }
-      s += `<path d="${d}" fill="none" stroke="#1B2A22" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
-      if (serie.length === 1) s += `<circle cx="${X(serie[0].t)}" cy="${Y(serie[0].v)}" r="3" fill="#1B2A22"/>`;
-      const vs = serie.map(p => p.v), media = vs.reduce((a, b) => a + b, 0) / vs.length;
-      q("[data-resumo]").textContent = "mín " + num(Math.min(...vs), casas) + " · média " + num(media, casas) + " · máx " + num(Math.max(...vs), casas) + " " + op.unidade;
-    } else {
-      s += `<text x="${E + largura / 2}" y="${T + altura / 2}" text-anchor="middle" font-size="13" fill="#55635B">Sem leituras neste período</text>`;
-      q("[data-resumo]").textContent = "";
-    }
-    s += `<line class="guia" y1="${T}" y2="${H - B}" stroke="#8A948E" stroke-dasharray="3 3" visibility="hidden"/><circle class="marca-ponto" r="4" fill="#fff" stroke="#1B2A22" stroke-width="2" visibility="hidden"/></svg>`;
-    alvo.innerHTML = s;
-    q(".dica").innerHTML = "&nbsp;";
-    g.atual = {serie, X, Y, W, bloco: per.bloco, dia: g.periodo === "dia"};
+    await Promise.all(cartoes.map(async c => {
+      const dados = await Promise.all(c.def.series.map(se => pontos(se, per.t0, per.t1, per.agora).catch(() => [])));
+      const agora = periodo();
+      if (agora.t0 !== per.t0 || agora.t1 !== per.t1) return;  // a pessoa já mudou de período
+      desenharCartao(c, per, dados);
+    }));
   };
 
-  function mostrarPonto(ev) {
-    const svg = q("svg"), a = g.atual;
-    if (!svg || !a || !a.serie.length) return;
+  function mostrarPonto(c, ev) {
+    const svg = c.el.querySelector("svg"), a = c.atual;
+    if (!svg || !a) return;
+    const tempos = [...new Set(a.series.flatMap(se => se.pts.map(p => p.t)))];
+    if (!tempos.length) return;
     const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * a.W / r.width;
-    let melhor = a.serie[0];
-    for (const p of a.serie) if (Math.abs(a.X(p.t) - px) < Math.abs(a.X(melhor.t) - px)) melhor = p;
-    const x = a.X(melhor.t), y = a.Y(melhor.v), guia = svg.querySelector(".guia"), m = svg.querySelector(".marca-ponto");
+    let t = tempos[0];
+    for (const x of tempos) if (Math.abs(a.X(x) - px) < Math.abs(a.X(t) - px)) t = x;
+    const x = a.X(t), guia = svg.querySelector(".guia");
     guia.setAttribute("x1", x); guia.setAttribute("x2", x); guia.setAttribute("visibility", "visible");
-    m.setAttribute("cx", x); m.setAttribute("cy", y); m.setAttribute("visibility", "visible");
-    const ini = new Date((melhor.t - a.bloco / 2) * 1000), hora = d => d.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
-    const quando = a.dia ? hora(ini) : ini.toLocaleDateString("pt-BR", {weekday: "short", day: "2-digit", month: "2-digit"}).replace(".", "") + " " + hora(ini);
-    q(".dica").textContent = quando + ": " + num(melhor.v, casas + 1) + " " + op.unidade;
+    const partes = [];
+    let ref = null;
+    a.series.forEach((se, i) => {
+      const p = se.pts.find(p => p.t === t), m = svg.querySelector(`.marca-ponto[data-i="${i}"]`);
+      if (m) { m.setAttribute("visibility", p ? "visible" : "hidden"); if (p) { m.setAttribute("cx", x); m.setAttribute("cy", a.Y(p.v)); } }
+      if (p) { ref = ref || p; partes.push((se.nome ? se.nome + " " : "") + num(p.v, a.casas + (a.barras || a.series.length > 1 ? 0 : 1)) + " " + c.def.unidade); }
+    });
+    const hora = d => d.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
+    const ini = new Date(ref.ini * 1000), diaTodo = ref.fim - ref.ini >= DIA - 3600;
+    const data = ini.toLocaleDateString("pt-BR", {weekday: "short", day: "2-digit", month: "2-digit"}).replace(".", "");
+    const quando = diaTodo ? data : a.dia ? hora(ini) + (a.barras ? "–" + hora(new Date(ref.fim * 1000)) : "") : data + " " + hora(ini);
+    c.el.querySelector(".dica").textContent = quando + ": " + partes.join(" · ");
   }
-  q("[data-svg]").addEventListener("pointermove", mostrarPonto);
-  q("[data-svg]").addEventListener("pointerdown", mostrarPonto);
+  for (const c of cartoes) {
+    c.el.querySelector("[data-svg]").addEventListener("pointermove", ev => mostrarPonto(c, ev));
+    c.el.querySelector("[data-svg]").addEventListener("pointerdown", ev => mostrarPonto(c, ev));
+  }
   q(".periodos").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; g.periodo = b.dataset.p; g.desloc = 0; g.desenhar(); };
   q("[data-antes]").onclick = () => { g.desloc--; g.desenhar(); };
   q("[data-depois]").onclick = () => { if (g.desloc < 0) g.desloc++; g.desenhar(); };

@@ -2,6 +2,14 @@
 
 ## [0.1] - em desenvolvimento
 
+### Corrigido (13/12/2026)
+- Guia Clima: tinha só o gráfico de temperatura. Agora tem os mesmos do Sabiá, com um seletor de período só
+  (Dia, Semana, Mês): chuva em barras, temperatura máxima e mínima, umidade do ar, pressão, vento e rajada,
+  e luz. No computador ficam dois por linha.
+- Gráfico comum (`comum/pagina/grafico.js`, base 0.2.0): `criarGraficos` para vários gráficos com o mesmo
+  período, várias séries por gráfico, barras e escala automática. `criarGrafico` continua igual para o Solo.
+- `/api/historico` aceita `temperatura_min` (mínima de cada 10 min ou do dia).
+
 ### Adicionado (12/12/2026)
 - Cartão microSD opcional (pinos do Sabiá: CS 38, SCK 39, MISO 40, MOSI 41): com cartão, guarda 365 dias; sem
   cartão, grava na memória da placa como antes. O LoRa foi para os pinos 10, 11, 12 e 15 a 18.
