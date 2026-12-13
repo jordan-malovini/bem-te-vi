@@ -74,6 +74,9 @@ for g in m["guias"]:
     caminho = achar(g["id"] + ".js", pastas_guia, obrigatorio=False)
     if caminho:
         js.append(ler(caminho))
+# Scripts extras do módulo (modulo.json "scripts"), antes do modulo.js
+for nome in m.get("scripts", []):
+    js.append(ler(achar(nome, [MODULO])))
 js_modulo = achar("modulo.js", [MODULO], obrigatorio=False)
 if js_modulo:
     js.append(ler(js_modulo))

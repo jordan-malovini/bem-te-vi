@@ -242,9 +242,9 @@ static void tratarEntrar() {
   responderJson(200, resp);
 }
 
-static void tratarConfigGet() {
-  if (!autorizado()) return;
-  JsonDocument doc;
+// Os ajustes deste módulo como o GET /api/config devolve (sem as senhas). Também é o
+// documento que vai pelo rádio para o Ninho ter a cópia (Ajustes.h).
+void lerConfig(JsonDocument& doc) {
   doc["nome"] = cfg.nome;
   doc["casa_nome"] = cfg.casa_nome;
   doc["ap_sempre"] = cfg.ap_sempre;
@@ -254,6 +254,12 @@ static void tratarConfigGet() {
   doc["nuvem_url"] = cfg.nuvem_url;
   doc["nuvem_min"] = cfg.nuvem_min;
   if (ganchos.lerAjustes) ganchos.lerAjustes(doc.as<JsonObject>());
+}
+
+static void tratarConfigGet() {
+  if (!autorizado()) return;
+  JsonDocument doc;
+  lerConfig(doc);
   responderJson(200, doc);  // as senhas nunca saem da placa
 }
 
@@ -261,10 +267,9 @@ static void copiar(char* destino, size_t tamanho, JsonVariantConst v) {
   if (v.is<const char*>()) copiarTexto(destino, tamanho, v.as<const char*>());
 }
 
-static void tratarConfigPost() {
-  if (!autorizado()) return;
-  JsonDocument doc;
-  if (!lerCorpo(doc)) return;
+// Aplica ajustes (os mesmos campos do POST /api/config): da página ou do rádio.
+// nullptr = gravou; senão, o motivo da recusa. *senhaNova = a senha dos ajustes mudou.
+const char* aplicarConfig(JsonVariantConst doc, bool* senhaNovaSaida) {
   ConfigBase nova = cfg;
   copiar(nova.nome, sizeof(nova.nome), doc["nome"]);
   if (doc["casa_nome"].is<const char*>()) {
@@ -287,16 +292,26 @@ static void tratarConfigPost() {
   const char* senhaAp = doc["senha_wifi"] | "";
   if (strlen(senhaAp) >= 8) copiarTexto(nova.senha_wifi, sizeof(nova.senha_wifi), senhaAp);
 
-  if (const char* e = validarConfigBase(nova)) return erro(400, e);
+  if (const char* e = validarConfigBase(nova)) return e;
   if (ganchos.gravarAjustes) {
-    if (const char* e = ganchos.gravarAjustes(doc.as<JsonVariantConst>())) return erro(400, e);
+    if (const char* e = ganchos.gravarAjustes(doc)) return e;
   }
   const bool mudouRede = strcmp(nova.casa_nome, cfg.casa_nome) != 0 ||
                          strcmp(nova.casa_senha, cfg.casa_senha) != 0 ||
                          nova.ap_sempre != cfg.ap_sempre || strcmp(nova.nome, cfg.nome) != 0;
   cfg = nova;
-  if (!salvar()) return erro(500, "nao gravou");
+  if (!salvar()) return "nao gravou";
   if (mudouRede) reconfigurar = true;  // troca depois de responder
+  if (senhaNovaSaida) *senhaNovaSaida = senhaNova;
+  return nullptr;
+}
+
+static void tratarConfigPost() {
+  if (!autorizado()) return;
+  JsonDocument doc;
+  if (!lerCorpo(doc)) return;
+  bool senhaNova = false;
+  if (const char* e = aplicarConfig(doc.as<JsonVariantConst>(), &senhaNova)) return erro(strcmp(e, "nao gravou") ? 400 : 500, e);
   JsonDocument resp;
   resp["ok"] = true;
   if (senhaNova) {
