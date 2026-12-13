@@ -59,6 +59,8 @@ const char* aplicarConfig(JsonVariantConst doc, bool* senhaNova = nullptr);  // 
 bool autorizado();  // responde 401 sozinho se não estiver (vale X-Token ou o cookie <chave>_token)
 bool autorizadoSemResponder();  // o mesmo, sem responder nada
 bool lerCorpo(JsonDocument& doc);
+// Para o script único do Drive (comum/drive/Sitio.gs) saber de quem é o envio: "&modulo=<tipo>&nome=<nome>"
+String identificacaoNuvem(const char* tipo);
 void responderJson(int codigo, const JsonDocument& doc);
 void responderOk();
 void erro(int codigo, const char* mensagem);
