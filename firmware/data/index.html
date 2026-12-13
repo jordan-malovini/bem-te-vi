@@ -896,7 +896,7 @@ function criarGraficos(id, defs, op = {}) {
     a.series.forEach((se, i) => {
       const p = se.pts.find(p => p.t === t), m = svg.querySelector(`.marca-ponto[data-i="${i}"]`);
       if (m) { m.setAttribute("visibility", p ? "visible" : "hidden"); if (p) { m.setAttribute("cx", x); m.setAttribute("cy", a.Y(p.v)); } }
-      if (p) { ref = ref || p; partes.push((se.nome ? se.nome + " " : "") + num(p.v, a.casas + (a.barras ? 0 : 1)) + " " + c.def.unidade); }
+      if (p) { ref = ref || p; partes.push((se.nome ? se.nome + " " : "") + num(p.v, a.casas + (a.barras || a.series.length > 1 ? 0 : 1)) + " " + c.def.unidade); }
     });
     const hora = d => d.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
     const ini = new Date(ref.ini * 1000), diaTodo = ref.fim - ref.ini >= DIA - 3600;
