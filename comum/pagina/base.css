@@ -164,3 +164,5 @@ dialog .acoes-dialogo .btn{flex:1}
 .lista .item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--trilho);border-radius:10px}
 .lista .item b{font-weight:600}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.graficos{display:grid;gap:12px}
+@media (min-width:900px){.graficos{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}

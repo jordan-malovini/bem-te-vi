@@ -6,6 +6,12 @@
 //   /d/AAAAMMDD.csv   um arquivo por dia: linhas T (clima de cada intervalo),
 //                     C (chuva de 10 min) e E (eventos)
 //   /resumo.csv       uma linha por dia encerrado (alimenta Semana e Mês)
+//   /raios.csv        uma linha por dia encerrado: "AAAA-MM-DD;raios;menor km"
+//
+// Cada raio vira uma linha "D;HH:MM;km;energia" no arquivo do dia (D de
+// descarga; o R já é a rega do Sabiá). O leitor do Sabiá ignora a linha, e
+// ela vai ao Drive junto com o resto. Até MAX_LINHAS_RAIO por dia; passando
+// disso, o raio só conta no total.
 //
 // Grava no cartão microSD, se houver (opcional, mesmos pinos do Sabiá); sem
 // cartão, na flash do ESP (LittleFS). Sem hora certa não há data, então nada é
@@ -32,6 +38,7 @@
 #include <vector>
 
 #include "Agenda.h"
+#include "Raio.h"
 #include "Base.h"
 #include "pinos.h"
 
@@ -50,6 +57,8 @@ constexpr size_t TAMANHO_MAX_ARQUIVO = 60000;
 constexpr uint16_t ESPERA_DRIVE_MS = 45000;  // o Apps Script pode demorar
 constexpr uint8_t DIAS_POR_ENVIO = 7;
 static const char* const ARQUIVO_RESUMO = "/resumo.csv";
+static const char* const ARQUIVO_RAIOS = "/raios.csv";
+constexpr uint16_t MAX_LINHAS_RAIO = 1000;  // ~20 bytes cada: o dia não passa do limite do Drive
 constexpr uint32_t DIAS_NO_CARTAO = 365;
 
 static SPIClass spiCartao(HSPI);
@@ -69,6 +78,8 @@ static uint16_t leiturasDoBloco = 0;
 static ResumoDia resumos[MAX_RESUMOS];
 static uint8_t nResumos = 0;
 static char ultimoErroDrive[64] = "";
+static RaiosDoDia raiosHoje;
+static uint16_t linhasRaioHoje = 0;
 
 // ---------------------------------------------------------------- datas
 
@@ -139,6 +150,33 @@ static void relerDia(uint32_t dia, RegistroDia& registro) {
   if (!f) return;
   while (lerLinha(f, linha, sizeof(linha))) registro.aplicarLinha(linha);
   f.close();
+}
+
+// Raios gravados no arquivo do dia (para recomeçar a contagem depois de religar).
+static void contarRaios(uint32_t dia, RaiosDoDia& total, uint16_t* linhas = nullptr) {
+  total = RaiosDoDia();
+  if (linhas) *linhas = 0;
+  if (!temArquivos) return;
+  char caminho[20], linha[TAMANHO_LINHA];
+  caminhoDoDia(dia, caminho);
+  File f = arquivos->open(caminho, FILE_READ);
+  if (!f) return;
+  uint16_t minuto;
+  uint8_t km;
+  uint32_t energia;
+  while (lerLinha(f, linha, sizeof(linha)))
+    if (lerLinhaRaio(linha, minuto, km, energia)) {
+      total.somar(km);
+      if (linhas) (*linhas)++;
+    }
+  f.close();
+}
+
+static void gravarRaiosDoDia(uint32_t dia, const RaiosDoDia& r) {
+  char data[11], linha[40];
+  dataDeDias(dia, data);
+  snprintf(linha, sizeof(linha), "%s;%u;%u", data, static_cast<unsigned>(r.quantos), static_cast<unsigned>(r.menorKm));
+  acrescentar(ARQUIVO_RAIOS, linha);
 }
 
 static void carregarResumos(uint32_t diaDeHoje) {
@@ -272,6 +310,9 @@ static void abrirDia(uint32_t dia, uint16_t minuto) {
     static RegistroDia antigo;
     relerDia(ultimo, antigo);
     gravarResumo(antigo);
+    RaiosDoDia raios;
+    contarRaios(ultimo, raios);
+    gravarRaiosDoDia(ultimo, raios);
   }
   if (ultimo != dia) p.putULong("regDia", dia);
   p.end();
@@ -281,6 +322,7 @@ static void abrirDia(uint32_t dia, uint16_t minuto) {
   blocoClima = HoraClima();
   leiturasDoBloco = 0;
   relerDia(dia, hoje);
+  contarRaios(dia, raiosHoje, &linhasRaioHoje);
   carregarResumos(dia);
 }
 
@@ -315,6 +357,7 @@ void registroTick(uint32_t pulsosChuva, float mmPorBasculada) {
     fecharIntervalo();
     fecharBloco();
     gravarResumo(hoje);
+    gravarRaiosDoDia(hoje.dia(), raiosHoje);
     abrirDia(dia, minuto);
     abrirEspaco(dia);
   }
@@ -342,6 +385,18 @@ static void registrarEvento(const char* texto) {
   gravarNoDia(linha);
 }
 
+void registroRaio(uint8_t km, uint32_t energia) {
+  if (!diaAberto || km == 0) return;
+  raiosHoje.somar(km);
+  if (linhasRaioHoje >= MAX_LINHAS_RAIO) return;
+  char linha[40];
+  formatarLinhaRaio(linha, sizeof(linha), minutoAtual, km, energia);
+  gravarNoDia(linha);
+  linhasRaioHoje++;
+}
+
+uint16_t registroRaiosHoje() { return diaAberto ? raiosHoje.quantos : 0; }
+
 float registroChuvaHojeMm() { return (diaAberto ? hoje.chuvaMm() : 0) + chuvaPendenteMm; }
 
 void registroEstado(JsonObject e) {
@@ -358,6 +413,7 @@ void registroEstado(JsonObject e) {
 // Valor de uma fatia de 10 min (0 a 143) ou de um dia inteiro, x10. NAN = sem dado.
 static float daFatia(const RegistroDia& d, const char* serie, uint8_t f) {
   if (!strcmp(serie, "temperatura")) return d.tempMaxFatiaC(f);
+  if (!strcmp(serie, "temperatura_min")) return d.tempMinFatiaC(f);
   if (!strcmp(serie, "umidade")) return d.umidadeFatiaPct(f);
   if (!strcmp(serie, "pressao")) return d.pressaoFatiaHpa(f);
   if (!strcmp(serie, "luz")) return d.luxFatia(f);
@@ -369,6 +425,7 @@ static float daFatia(const RegistroDia& d, const char* serie, uint8_t f) {
 
 static float doResumo(const ResumoDia& r, const char* serie) {
   if (!strcmp(serie, "temperatura")) return r.tempMaxC;
+  if (!strcmp(serie, "temperatura_min")) return r.tempMinC;
   if (!strcmp(serie, "umidade")) return r.umidadePct;
   if (!strcmp(serie, "pressao")) return r.pressaoHpa;
   if (!strcmp(serie, "luz")) return r.luxMax;
@@ -385,8 +442,61 @@ static void ponto(JsonArray pontos, uint32_t t, float v) {
   p.add(static_cast<int32_t>(lroundf(v * 10)));
 }
 
+// Raios: "raio" = um ponto por raio (km), só para até 3 dias; "raios" = quantos por
+// dia e "raio_min" = o mais perto do dia (km), de /raios.csv e da memória (hoje).
+static void historicoRaios(const char* serie, uint32_t desde, uint32_t ate, JsonArray pontos) {
+  const uint32_t d0 = diaDe(desde), d1 = diaDe(ate);
+  if (!strcmp(serie, "raio")) {
+    if (d1 - d0 > 2 || !temArquivos) return;
+    char caminho[20], linha[TAMANHO_LINHA];
+    uint16_t minuto;
+    uint8_t km;
+    uint32_t energia;
+    for (uint32_t dia = d0; dia <= d1 && dia <= hoje.dia(); dia++) {
+      caminhoDoDia(dia, caminho);
+      File f = arquivos->open(caminho, FILE_READ);
+      if (!f) continue;
+      while (lerLinha(f, linha, sizeof(linha))) {
+        if (!lerLinhaRaio(linha, minuto, km, energia)) continue;
+        const uint32_t t = inicioDoDia(dia) + minuto * 60u;
+        if (t >= desde && t <= ate) ponto(pontos, t, km);
+      }
+      f.close();
+    }
+    return;
+  }
+  const bool menor = !strcmp(serie, "raio_min");
+  auto dia = [&](uint32_t d, const RaiosDoDia& r) {
+    const uint32_t t = inicioDoDia(d) + 43200;
+    if (t < desde || t > ate) return;
+    if (!menor) ponto(pontos, t, r.quantos);
+    else if (r.menorKm) ponto(pontos, t, r.menorKm);
+  };
+  if (temArquivos) {
+    File f = arquivos->open(ARQUIVO_RAIOS, FILE_READ);
+    char linha[TAMANHO_LINHA];
+    while (f && lerLinha(f, linha, sizeof(linha))) {
+      int ano, mes, d;
+      unsigned quantos, km;
+      if (sscanf(linha, "%4d-%2d-%2d;%u;%u", &ano, &mes, &d, &quantos, &km) != 5) continue;
+      const uint32_t n = sabia::diasDesde2000(ano, mes, d);
+      if (n < d0 || n > d1 || n >= hoje.dia()) continue;
+      RaiosDoDia r;
+      r.quantos = static_cast<uint16_t>(quantos);
+      r.menorKm = static_cast<uint8_t>(km);
+      dia(n, r);
+    }
+    if (f) f.close();
+  }
+  dia(hoje.dia(), raiosHoje);
+}
+
 void registroHistorico(const char* serie, uint32_t desde, uint32_t ate, JsonArray pontos) {
   if (!diaAberto || ate <= desde) return;
+  if (!strncmp(serie, "raio", 4)) {
+    historicoRaios(serie, desde, ate, pontos);
+    return;
+  }
   const uint32_t d0 = diaDe(desde), d1 = diaDe(ate);
   if (d1 - d0 <= 2) {  // Dia: de 10 em 10 min
     static RegistroDia outro;

@@ -47,7 +47,7 @@ function responder(objeto) {
 
 // "C;13:10;0.4" -> [dia, "chuva", "13:10", 0.4, "", "", "", ""]
 function linhaParaCelulas(dia, linha) {
-  const TIPOS = { C: "chuva", T: "clima", R: "rega", E: "evento" };
+  const TIPOS = { C: "chuva", T: "clima", R: "rega", E: "evento", D: "raio" };  // D: raio (km, energia)
   const campos = linha.split(";");
   const tipo = campos[0];
   let valores = campos.slice(2);

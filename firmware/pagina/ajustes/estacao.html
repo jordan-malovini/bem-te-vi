@@ -7,5 +7,13 @@
               <p class="ajuda">Do manual do anemômetro. O comum é 2,4 km/h por pulso por segundo = 0,667 m/s. Ligue os dois fios no GPIO 13 e no GND (igual ao Sabiá); não precisa de mais nada.</p></div>
             <div class="campo"><label for="cAjusteTemp">Correção da temperatura (°C)</label><input type="number" id="cAjusteTemp" data-campo="ajuste_temp_c" min="-10" max="10" step="0.1">
               <p class="ajuda">Para alinhar o BME280 com um termômetro de referência.</p></div>
+            <div class="campo"><b>Detector de raios (AS3935)</b>
+              <p class="ajuda" id="raioDiag">Procurando o detector…</p></div>
+            <label class="interruptor"><span><b>Detector ao ar livre</b><span class="ajuda">Desligue se ele ficar dentro de casa ou de um galpão: o chip usa um ganho maior.</span></span><input type="checkbox" data-campo="raio_exterior"></label>
+            <div class="campo"><label for="cRaioRuido">Nível de ruído aceito (0 a 7)</label><input type="number" id="cRaioRuido" data-campo="raio_ruido" min="0" max="7" step="1">
+              <p class="ajuda">Comece em 2. Se aparecer "ruído alto" com frequência, suba um de cada vez: o detector fica menos sensível.</p></div>
+            <div class="campo"><label for="cRaioSintonia">Sintonia da antena (0 a 15)</label><input type="number" id="cRaioSintonia" data-campo="raio_sintonia" min="0" max="15" step="1">
+              <p class="ajuda">Muitos módulos trazem esse número na etiqueta ou no anúncio. Sem ele, deixe 0.</p></div>
+            <label class="interruptor"><span><b>Ignorar interferências</b><span class="ajuda">Ligado, o chip não avisa interferência (motor, lâmpada, bomba), só raio. Deixe desligado no começo, para ver se há.</span></span><input type="checkbox" data-campo="raio_mascarar"></label>
           </div>
         </details>
