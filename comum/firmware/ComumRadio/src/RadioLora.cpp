@@ -12,7 +12,6 @@
 namespace comum {
 
 namespace {
-SPIClass spiLora(FSPI);
 SX1262* radio = nullptr;
 PinosLora pinos;
 bool encontrado = false;
@@ -61,8 +60,10 @@ bool loraIniciar(const PinosLora& padrao) {
     Serial.println("[lora] desligado nos ajustes ou sem pinos: segue sem");
     return false;
   }
-  spiLora.begin(pinos.sck, pinos.miso, pinos.mosi, pinos.cs);
-  radio = new SX1262(new Module(pinos.cs, pinos.dio1, pinos.reset, pinos.busy, spiLora));
+  // O SPI principal (FSPI). Pode dividir o barramento com outro aparelho (o display do Sabiá Lite):
+  // mesmos SCK e MOSI, CS próprio. Nesse caso, ligue o rádio ANTES do outro (o primeiro begin vale).
+  SPI.begin(pinos.sck, pinos.miso, pinos.mosi, -1);
+  radio = new SX1262(new Module(pinos.cs, pinos.dio1, pinos.reset, pinos.busy, SPI));
   // Módulos com cristal compensado (TCXO, ex.: E22, Heltec) pedem 1,8 V; os sem TCXO, 0.
   int16_t r = radio->begin(LORA_FREQUENCIA_MHZ, LORA_BANDA_KHZ, LORA_SF, LORA_CR, LORA_PALAVRA, LORA_POTENCIA_DBM, LORA_PREAMBULO, 1.8f);
   if (r != RADIOLIB_ERR_NONE)
