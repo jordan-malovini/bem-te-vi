@@ -167,3 +167,9 @@ dialog .acoes-dialogo .btn{flex:1}
 .graficos{display:grid;gap:12px}  /* um gráfico por linha, de ponta a ponta (padrão de todos os módulos) */
 #soloSensores{grid-template-columns:repeat(var(--colunas-cel,2),minmax(0,1fr))}
 @media (min-width:900px){#soloSensores{grid-template-columns:repeat(var(--colunas,2),minmax(0,1fr))}}
+/* ?embutido: só os Ajustes, dentro do Ninho (sem menu, sem cabeçalho) */
+html.embutido .lateral,html.embutido .navinferior,html.embutido .topo{display:none!important}
+html.embutido .app{padding-left:0!important;min-height:0!important}
+html.embutido .conteudo{padding:0 0 80px!important;max-width:none}
+html.embutido body{background:transparent}
+html.embutido .barra-salvar{position:sticky!important;left:0!important;bottom:0!important;margin-top:12px}

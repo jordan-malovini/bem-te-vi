@@ -2,6 +2,11 @@
 
 ## [0.1] - em desenvolvimento
 
+### Mudado (13/12/2026)
+- Página pronta para aparecer dentro do Ninho: endereços relativos ("./api/...", funcionam direto e pelo Ninho em
+  `/m/<n>/`) e `?embutido` no endereço mostra só os Ajustes, sem menu. O Ninho usa isso em Ajustes de cada módulo,
+  com a mesma tela daqui, em vez de um formulário próprio.
+
 ### Adicionado (13/12/2026): detector de raios AS3935 (ainda não testado na placa)
 - `src/detector_raio.cpp`: acha o AS3935 no I2C (0x03, 0x02 ou 0x01), calibra o oscilador ao ligar e lê cada
   aviso pelo IRQ no GPIO 5 (sem o fio, lê a cada 0,5 s). Raio, interferência e ruído alto.

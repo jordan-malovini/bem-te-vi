@@ -126,8 +126,27 @@ bool lerCorpo(JsonDocument& doc) {
   return true;
 }
 
+// A senha também vale por cookie "<chave>_token" (a página guarda os dois): a tela de um
+// módulo mostrada dentro do Ninho não consegue mandar o cabeçalho X-Token.
+static String tokenDoCookie() {
+  const String c = web.header("Cookie"), nome = String(MODULO_CHAVE) + "_token=";
+  int i = c.indexOf(nome);
+  while (i > 0 && c[i - 1] != ' ' && c[i - 1] != ';') i = c.indexOf(nome, i + 1);  // não pega "outro_ninho_token"
+  if (i < 0) return String();
+  const int fim = c.indexOf(';', i);
+  return c.substring(i + nome.length(), fim < 0 ? c.length() : fim);
+}
+
+bool autorizadoSemResponder() {
+  if (tokenIgual(token, web.header("X-Token").c_str())) return true;
+  const String doCookie = tokenDoCookie();
+  return doCookie.length() && tokenIgual(token, doCookie.c_str());
+}
+
 bool autorizado() {
   if (tokenIgual(token, web.header("X-Token").c_str())) return true;
+  const String doCookie = tokenDoCookie();
+  if (doCookie.length() && tokenIgual(token, doCookie.c_str())) return true;
   erro(401, "entre com a senha");
   return false;
 }
@@ -367,8 +386,8 @@ void iniciar(const Ganchos& g) {
   ligarAp();
   conectarCasa();
 
-  const char* cabecalhos[] = {"X-Token"};
-  web.collectHeaders(cabecalhos, 1);
+  const char* cabecalhos[] = {"X-Token", "Cookie"};
+  web.collectHeaders(cabecalhos, 2);
   web.on("/", HTTP_GET, tratarPagina);
   web.on("/api/estado", HTTP_GET, tratarEstado);
   web.on("/api/hora", HTTP_POST, tratarHora);
