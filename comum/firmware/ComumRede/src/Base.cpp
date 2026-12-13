@@ -157,7 +157,7 @@ static void conectarCasa() {
   ultimaTentativaMs = semCasaDesdeMs = millis();
   if (!cfg.casa_nome[0]) return;
   WiFi.begin(cfg.casa_nome, cfg.casa_senha);
-  Serial.printf("[rede] entrando no Wi-Fi da casa \"%s\"\n", cfg.casa_nome);
+  Serial.printf("[rede] entrando no Wi-Fi \"%s\"\n", cfg.casa_nome);
 }
 
 static void ligarAp() {
@@ -333,7 +333,7 @@ static void tratarNuvem() {
   if (!autorizado()) return;
   if (!ganchos.enviarNuvem) return erro(400, "este modulo ainda nao envia ao Drive");
   if (!cfg.nuvem) return erro(400, "ligue o envio ao Drive e salve antes");
-  if (!conectada) return erro(400, "sem Wi-Fi da casa");
+  if (!conectada) return erro(400, "sem Wi-Fi");
   pedidoNuvem = true;  // envia no loop, depois de responder
   responderOk();
 }
@@ -438,7 +438,7 @@ static void cuidarDaCasa() {
     conectadaDesdeMs = millis();
     MDNS.end();
     if (MDNS.begin(MODULO_MDNS)) MDNS.addService("http", "tcp", 80);
-    Serial.printf("[rede] Wi-Fi da casa: http://%s ou http://%s.local\n", WiFi.localIP().toString().c_str(), MODULO_MDNS);
+    Serial.printf("[rede] Wi-Fi: http://%s ou http://%s.local\n", WiFi.localIP().toString().c_str(), MODULO_MDNS);
   }
   if (!agoraConectada && conectada) {
     MDNS.end();
