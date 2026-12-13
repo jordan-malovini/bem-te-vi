@@ -21,7 +21,8 @@
    Cada gráfico: titulo, unidade, casas, tipo ("linha", "barras" ou "pontos": um
    ponto por leitura, sem juntar), min/max/marcasY (sem eles a escala se ajusta aos
    dados), folga (margem da escala automática), faixas(), vazio (texto quando não há
-   dado), rotuloY(v) (texto das marcas do eixo), quando() (false: o cartão some) e
+   dado), limites() ([{valor, cor, nome, acima}]: linha colorida com o nome no canto,
+   como no João-de-Barro), rotuloY(v) (texto das marcas do eixo), quando() (false: o cartão some) e
    longo: {...} (o que muda na Semana e no Mês, ex.: pontos no Dia e barras no resto).
    Cada série: nome, cor, buscar(t0, t1), juntar ("media", "max", "min" ou "soma")
    para os pontos de um mesmo bloco, e oculta (não desenha; só aparece na dica).
@@ -168,6 +169,11 @@ function criarGraficos(id, defs, op = {}) {
       }
     }
     if (per.agora > per.t0 && per.agora < per.t1) s += `<line x1="${X(per.agora)}" x2="${X(per.agora)}" y1="${T}" y2="${H - B}" stroke="#8A948E"/>`;
+    // Limites como no João-de-Barro (e na Raks): linha da cor da faixa e o nome no canto direito.
+    for (const l of (d.limites ? d.limites() : [])) {
+      s += `<line x1="${E}" x2="${W - D}" y1="${Y(l.valor)}" y2="${Y(l.valor)}" stroke="${l.cor}" stroke-width="1.6"/>`;
+      s += `<text x="${W - D - 6}" y="${Y(l.valor) + (l.acima ? -5 : 13)}" text-anchor="end" font-size="11" font-weight="600" fill="${l.cor}">${texto(l.nome)}</text>`;
+    }
 
     if (todos.length) {
       series.forEach((se, i) => {
