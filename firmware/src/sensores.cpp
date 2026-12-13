@@ -30,7 +30,7 @@ constexpr uint8_t ENDERECOS_CLIMA[] = {0x76, 0x77};
 constexpr uint8_t ID_BME280 = 0x60;
 constexpr uint8_t ID_BMP280 = 0x58;
 constexpr uint8_t ENDERECO_VEML7700 = 0x10;
-constexpr uint32_t INTERVALO_LEITURA_MS = 10000;
+constexpr uint32_t INTERVALO_LEITURA_MS = 5000;  // na tomada: tempo real na página; o rádio leva o resumo de 5 min
 constexpr uint32_t INTERVALO_PROCURA_MS = 60000;
 
 enum class ChipClima : uint8_t { Nenhum, Bme280, Bmp280 };

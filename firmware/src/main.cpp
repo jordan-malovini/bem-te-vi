@@ -25,6 +25,7 @@
 #include "AjustesRadio.h"
 #include "Mensagem.h"
 #include "Raio.h"
+#include "Resumo.h"
 #include "pinos.h"
 #include "detector_raio.h"
 #include "registro.h"
@@ -112,6 +113,7 @@ static const char* gravarAjustes(JsonVariantConst c) {
 // Raio (AS3935): os últimos na memória para o cartão, cada um no registro do dia.
 static bemtevi::RaiosRecentes raios;
 static uint16_t interferenciasHoje = 0, ruidoAltoHoje = 0, raiosParaNinho = 0;
+static bool raioPerto = false;  // raio a 10 km ou menos: avisa o Ninho já, sem esperar os 5 min
 static uint32_t diaDosContadores = 0;
 static void tratarRaio(const bemtevi::EventoRaio& ev) {
   const uint32_t dia = comum::agora() / 86400;
@@ -125,6 +127,7 @@ static void tratarRaio(const bemtevi::EventoRaio& ev) {
       raios.registrar(comum::agora(), ev.km);
       bemtevi::registroRaio(ev.km, ev.energia);
       if (raiosParaNinho < 255) raiosParaNinho++;
+      if (ev.km <= 10) raioPerto = true;
       Serial.printf("Raio a %u km (energia %lu)\r\n", ev.km, static_cast<unsigned long>(ev.energia));
       break;
     case bemtevi::TipoRaio::Interferencia:
@@ -143,6 +146,7 @@ static float temperatura = NAN, umidade = NAN, pressao = NAN, luz = NAN;
 static float vento = NAN, rajada = NAN, chuvaHoje = 0;
 static bemtevi::ChuvaDoDia chuvaDoDia;
 static uint32_t medidoEm = 0;
+static bemtevi::Resumo resumo;  // o que vai ao Ninho a cada 5 min (lib/Medidas/src/Resumo.h)
 
 // A cada leitura nova dos sensores (a cada 10 s, como no Sabiá).
 static void medir() {
@@ -165,6 +169,7 @@ static void medir() {
   r.ventoMs = vento;
   r.rajadaMs = rajada;
   bemtevi::registroLeitura(r);
+  resumo.somar(temperatura, umidade, pressao, luz, vento, rajada);
   medidoEm = comum::agora();
 }
 
@@ -229,18 +234,23 @@ static void iniciarRadio() {
 
 static void mandarRadio(const uint8_t* m, size_t n) { if (radioPronto) esp_now_send(TODOS, m, n); }
 
+// O resumo dos últimos 5 min: médias, a maior rajada, a chuva do dia e os raios desde o último aviso.
 static void avisarNinho() {
+  bemtevi::Resumo::Valores x = resumo.fechar();
   if (!radioPronto) return;
+  if (!x.leituras) {  // sem leitura no período (sensor sumiu): vai o último valor
+    x.temperatura = temperatura; x.umidade = umidade; x.pressao = pressao; x.vento = vento; x.rajada = rajada;
+  }
   uint8_t m[comum::TAMANHO_MENSAGEM];
   comum::DadosClima c{};
-  c.temperatura_x10 = isnan(temperatura) ? 0 : static_cast<int16_t>(lroundf(temperatura * 10));
-  c.umidade_x10 = isnan(umidade) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(umidade * 10));
-  c.pressao_x10 = isnan(pressao) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(pressao * 10));
+  c.temperatura_x10 = isnan(x.temperatura) ? 0 : static_cast<int16_t>(lroundf(x.temperatura * 10));
+  c.umidade_x10 = isnan(x.umidade) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.umidade * 10));
+  c.pressao_x10 = isnan(x.pressao) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.pressao * 10));
   c.chuva_x10 = static_cast<uint16_t>(lroundf(chuvaHoje * 10));
   comum::montarClima(m, comum::Cabecalho{comum::TipoMensagem::Clima, 1, ++numeroMensagem, 0}, c);
   esp_now_send(TODOS, m, sizeof(m));
-  comum::DadosVento v{isnan(vento) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(vento * 10)),
-                      isnan(rajada) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(rajada * 10)),
+  comum::DadosVento v{isnan(x.vento) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.vento * 10)),
+                      isnan(x.rajada) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.rajada * 10)),
                       comum::SEM_VALOR, raios.maisPertoKm(comum::agora()),
                       static_cast<uint8_t>(raiosParaNinho)};
   raiosParaNinho = 0;
@@ -309,8 +319,10 @@ void loop() {
   bemtevi::registroTick(pulsosChuva, cal.mmPorBasculada);
   if (bemtevi::sensoresTick(agoraMs, cal.ajusteTempC)) medir();
   tratarRaio(bemtevi::raioTick(agoraMs));
+  // O primeiro aviso sai 1 min depois de ligar (o Ninho já fica sabendo da estação); depois, de 5 em 5 min
   static uint32_t ultimoAviso = 0;
-  if (agoraMs - ultimoAviso > 60000u) {
+  if (ultimoAviso == 0 ? agoraMs > 60000u : (agoraMs - ultimoAviso >= 5UL * 60UL * 1000UL || (raioPerto && agoraMs - ultimoAviso > 30000u))) {
+    raioPerto = false;
     ultimoAviso = agoraMs;
     avisarNinho();
   }
