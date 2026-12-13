@@ -86,7 +86,7 @@ void montarOrdem(uint8_t* m, const Cabecalho& c, const DadosOrdem& d) {
   p16(m, 8, d.para);
   m[10] = static_cast<uint8_t>(d.pedido);
   m[11] = d.prazo_min;
-  if (d.pedido == Pedido::Hora) {
+  if (d.pedido == Pedido::Hora || d.pedido == Pedido::LerAs) {
     p16(m, 12, static_cast<uint16_t>(d.hora & 0xFFFF));
     p16(m, 14, static_cast<uint16_t>(d.hora >> 16));
   } else {
@@ -101,7 +101,7 @@ DadosOrdem lerOrdem(const uint8_t* m) {
   d.para = l16(m, 8);
   d.pedido = static_cast<Pedido>(m[10]);
   d.prazo_min = m[11];
-  if (d.pedido == Pedido::Hora) {
+  if (d.pedido == Pedido::Hora || d.pedido == Pedido::LerAs) {
     d.hora = static_cast<uint32_t>(l16(m, 12)) | (static_cast<uint32_t>(l16(m, 14)) << 16);
   } else {
     d.valor1 = m[12];

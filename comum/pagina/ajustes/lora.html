@@ -1,0 +1,22 @@
+        <details class="grupo">
+          <summary><span>Rádio LoRa<small>longo alcance, opcional</small></span></summary>
+          <div class="campos">
+            <p class="ajuda">O LoRa liga os módulos a quilômetros de distância, sem depender do Wi-Fi. Sem o módulo de rádio, o {{NOME}} segue com o ESP-NOW e o Wi-Fi. Os pinos são os da placa (SX1262); mude só se ligou o rádio em outros pinos. Vale depois de reiniciar.</p>
+            <div class="status-lista"><div><span class="suave">Rádio</span><span id="loraSituacao">–</span></div></div>
+            <label class="interruptor"><span><b>Usar o rádio LoRa</b><span class="ajuda">Desligado, nem procura o rádio.</span></span><input type="checkbox" data-campo="lora_ligado"></label>
+            <div class="duas">
+              <div class="campo"><label for="cLoraSck">SCK</label><input type="number" id="cLoraSck" data-campo="lora_sck" min="-1" max="48" step="1"></div>
+              <div class="campo"><label for="cLoraMiso">MISO</label><input type="number" id="cLoraMiso" data-campo="lora_miso" min="-1" max="48" step="1"></div>
+            </div>
+            <div class="duas">
+              <div class="campo"><label for="cLoraMosi">MOSI</label><input type="number" id="cLoraMosi" data-campo="lora_mosi" min="-1" max="48" step="1"></div>
+              <div class="campo"><label for="cLoraCs">CS (NSS)</label><input type="number" id="cLoraCs" data-campo="lora_cs" min="-1" max="48" step="1"></div>
+            </div>
+            <div class="duas">
+              <div class="campo"><label for="cLoraDio1">DIO1</label><input type="number" id="cLoraDio1" data-campo="lora_dio1" min="-1" max="48" step="1"></div>
+              <div class="campo"><label for="cLoraBusy">BUSY</label><input type="number" id="cLoraBusy" data-campo="lora_busy" min="-1" max="48" step="1"></div>
+            </div>
+            <div class="campo"><label for="cLoraReset">RESET</label><input type="number" id="cLoraReset" data-campo="lora_reset" min="-1" max="48" step="1">
+              <p class="ajuda">-1 = não ligado.</p></div>
+          </div>
+        </details>

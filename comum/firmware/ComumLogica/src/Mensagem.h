@@ -86,7 +86,8 @@ struct DadosRega {
 //  Pedido::Hora usa 12-15 para os segundos desde 1970 (UTC).
 constexpr uint16_t PARA_TODOS = 0xFFFF;
 // EnviarAjustes: o módulo manda os ajustes atuais dele em pedaços (Ajustes.h), para o Ninho ter a cópia.
-enum class Pedido : uint8_t { Hora = 1, Ligar = 2, Parar = 3, PararTudo = 4, Programa = 5, Chuva = 6, EnviarAjustes = 7 };
+// LerAs: o João-de-Barro faz uma leitura extra nessa hora (antes de uma rega); usa 12-15 como Hora.
+enum class Pedido : uint8_t { Hora = 1, Ligar = 2, Parar = 3, PararTudo = 4, Programa = 5, Chuva = 6, EnviarAjustes = 7, LerAs = 8 };
 
 struct DadosOrdem {
   uint16_t para;
@@ -94,7 +95,7 @@ struct DadosOrdem {
   uint8_t prazo_min;
   uint8_t valor1;
   uint16_t valor2;
-  uint32_t hora;  // só em Pedido::Hora
+  uint32_t hora;  // só em Pedido::Hora e Pedido::LerAs
 };
 
 void montarCabecalho(uint8_t* m, const Cabecalho& c);

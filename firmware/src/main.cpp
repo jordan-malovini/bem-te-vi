@@ -26,6 +26,7 @@
 #include "Mensagem.h"
 #include "Raio.h"
 #include "Resumo.h"
+#include "RadioLora.h"
 #include "pinos.h"
 #include "detector_raio.h"
 #include "registro.h"
@@ -74,8 +75,10 @@ static void lerAjustes(JsonObject c) {
   c["raio_ruido"] = ajRaio.ruido;
   c["raio_sintonia"] = ajRaio.sintonia;
   c["raio_mascarar"] = ajRaio.mascarar;
+  comum::loraLerConfig(c);  // pinos do rádio LoRa (Ajustes > Rádio LoRa)
 }
 static const char* gravarAjustes(JsonVariantConst c) {
+  if (const char* e = comum::loraAplicarConfig(c)) return e;
   bemtevi::Calibracao nova = cal;
   if (c["mm_por_basculada"].is<float>()) nova.mmPorBasculada = c["mm_por_basculada"];
   if (c["vento_ms_por_hz"].is<float>()) nova.ventoMsPorHz = c["vento_ms_por_hz"];
@@ -232,12 +235,38 @@ static void iniciarRadio() {
   radioPronto = esp_now_add_peer(&p) == ESP_OK;
 }
 
-static void mandarRadio(const uint8_t* m, size_t n) { if (radioPronto) esp_now_send(TODOS, m, n); }
+// LoRa (opcional, base comum): mesmos pinos padrão de include/pinos.h, que dá para trocar em Ajustes
+static void iniciarLora() {
+  comum::PinosLora p;
+  p.sck = PINO_LORA_SCK;
+  p.miso = PINO_LORA_MISO;
+  p.mosi = PINO_LORA_MOSI;
+  p.cs = PINO_LORA_CS;
+  p.dio1 = PINO_LORA_DIO1;
+  p.reset = PINO_LORA_RESET;
+  p.busy = PINO_LORA_BUSY;
+  comum::loraIniciar(p);
+}
+
+// Tudo o que vai ao Ninho sai pelos dois caminhos: ESP-NOW (perto) e LoRa (longe, se houver)
+static void mandarRadio(const uint8_t* m, size_t n) {
+  if (radioPronto) esp_now_send(TODOS, m, n);
+  comum::loraEnviar(m, n);
+}
+
+// O que chega pelo LoRa entra na mesma fila do ESP-NOW
+static void aoReceberLora(const uint8_t* dados, size_t n) {
+  const uint8_t proximo = (filaEntra + 1) % 4;
+  if (n > comum::PEDACO_MENSAGEM_MAX || proximo == filaSai) return;
+  memcpy(filaRadio[filaEntra], dados, n);
+  filaTamanho[filaEntra] = static_cast<uint8_t>(n);
+  filaEntra = proximo;
+}
 
 // O resumo dos últimos 5 min: médias, a maior rajada, a chuva do dia e os raios desde o último aviso.
 static void avisarNinho() {
   bemtevi::Resumo::Valores x = resumo.fechar();
-  if (!radioPronto) return;
+  if (!radioPronto && !comum::loraLigado()) return;
   if (!x.leituras) {  // sem leitura no período (sensor sumiu): vai o último valor
     x.temperatura = temperatura; x.umidade = umidade; x.pressao = pressao; x.vento = vento; x.rajada = rajada;
   }
@@ -248,14 +277,14 @@ static void avisarNinho() {
   c.pressao_x10 = isnan(x.pressao) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.pressao * 10));
   c.chuva_x10 = static_cast<uint16_t>(lroundf(chuvaHoje * 10));
   comum::montarClima(m, comum::Cabecalho{comum::TipoMensagem::Clima, 1, ++numeroMensagem, 0}, c);
-  esp_now_send(TODOS, m, sizeof(m));
+  mandarRadio(m, sizeof(m));
   comum::DadosVento v{isnan(x.vento) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.vento * 10)),
                       isnan(x.rajada) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.rajada * 10)),
                       comum::SEM_VALOR, raios.maisPertoKm(comum::agora()),
                       static_cast<uint8_t>(raiosParaNinho)};
   raiosParaNinho = 0;
   comum::montarVento(m, comum::Cabecalho{comum::TipoMensagem::Vento, 1, numeroMensagem, 0}, v);
-  esp_now_send(TODOS, m, sizeof(m));
+  mandarRadio(m, sizeof(m));
 }
 
 void setup() {
@@ -281,6 +310,7 @@ void setup() {
   g.gravarAjustes = gravarAjustes;
   comum::iniciar(g);
   iniciarRadio();
+  iniciarLora();
   medir();
 }
 
@@ -308,6 +338,7 @@ static void comandoSerial() {
 
 void loop() {
   comum::atender();
+  comum::loraAtender(aoReceberLora);
   while (filaSai != filaEntra) {
     comum::ajustesRadioReceber(filaRadio[filaSai], filaTamanho[filaSai]);
     filaSai = (filaSai + 1) % 4;
