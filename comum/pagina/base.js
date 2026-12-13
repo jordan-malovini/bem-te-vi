@@ -17,6 +17,12 @@
 const $ = id => document.getElementById(id);
 const $$ = sel => document.querySelectorAll(sel);
 const DEMO = location.protocol === "file:";  // aberto direto do computador: dados de exemplo
+// ?embutido: a página aparece dentro do Ninho (Ajustes de cada módulo), só com os Ajustes e sem
+// menu. Os pedidos passam pelo Ninho (/m/<n>/...), que põe a senha deste módulo neles.
+const EMBUTIDO = new URLSearchParams(location.search).has("embutido");
+if (EMBUTIDO) document.documentElement.classList.add("embutido");
+// Endereços relativos ("./api/estado"): funcionam direto no módulo e também pelo Ninho em /m/<n>/.
+const endereco = caminho => caminho.startsWith("/") ? "." + caminho : caminho;
 const CHAVE_SESSAO = MODULO.chave + "_sessao";
 const HORA_MINIMA = 1704067200;  // antes disso a placa não tem hora certa
 const DIA = 86400;
@@ -26,14 +32,18 @@ const validadores = [];
 const preparadores = [];
 let token = "";
 try { token = localStorage.getItem(CHAVE_SESSAO) || ""; } catch (e) {}
+if (EMBUTIDO) token = "pelo-ninho";  // o Ninho troca pela senha guardada deste módulo
 
 function registrarGuia(id, def) { GUIAS[id] = def; }
 function aoValidarAjustes(fn) { validadores.push(fn); }
 function prepararEstado(fn) { preparadores.push(fn); }
 
 function guardarSessao(t) {
+  if (EMBUTIDO) return;  // a sessão é a do Ninho
   token = t || "";
   try { t ? localStorage.setItem(CHAVE_SESSAO, t) : localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
+  // Também num cookie: a tela de um módulo dentro do Ninho não manda o cabeçalho X-Token.
+  document.cookie = MODULO.chave + "_token=" + encodeURIComponent(token) + "; path=/; SameSite=Strict" + (token ? "" : "; max-age=0");
   $("chipSessao").textContent = token ? "Sair" : "Entrar";
 }
 
@@ -41,7 +51,7 @@ async function api(caminho, corpo) {
   if (DEMO) return demoApi(caminho, corpo);
   const opcoes = corpo === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corpo)};
   if (token) opcoes.headers = Object.assign(opcoes.headers || {}, {"X-Token": token});
-  const r = await fetch(caminho, opcoes);
+  const r = await fetch(endereco(caminho), opcoes);
   const dados = await r.json().catch(() => ({}));
   if (r.status === 401) { guardarSessao(""); mostrarEntrar(); }
   if (!r.ok) throw new Error(dados.erro || ("erro " + r.status));
@@ -86,6 +96,7 @@ function definir(id, valor, html) { const el = $(id); if (el) el[html ? "innerHT
    --------------------------------------------------------------------- */
 const TITULOS = Object.fromEntries(MODULO.guias.map(g => [g.id, g.titulo]).concat([["ajustes", "Ajustes"]]));
 function irPara(pagina) {
+  if (EMBUTIDO) pagina = "ajustes";
   if (!TITULOS[pagina]) pagina = MODULO.guias[0].id;
   app.pagina = pagina;
   Object.keys(TITULOS).forEach(p => $(p) && $(p).classList.toggle("oculto", p !== pagina));
@@ -270,7 +281,7 @@ if ($("arqFirmware")) $("arqFirmware").addEventListener("change", ev => {
     if (DEMO) return toast("No modo demonstração nada é gravado.");
     dados.append("firmware", f, f.name);
     const x = new XMLHttpRequest();
-    x.open("POST", "/api/atualizar");
+    x.open("POST", endereco("/api/atualizar"));
     x.setRequestHeader("X-Token", token);
     x.upload.onprogress = p => { if (p.lengthComputable) aviso.textContent = `Enviando… ${Math.round(p.loaded * 100 / p.total)} %`; };
     x.onload = () => {
@@ -314,6 +325,6 @@ function iniciarPagina() {
   if (MODULO.guias.length > 4) document.querySelector(".navinferior").classList.add("muitas");
   guardarSessao(token);
   irPara(location.hash.slice(1) || MODULO.guias[0].id);
-  acertarHora(false).catch(() => {}).then(atualizar);
+  (EMBUTIDO ? Promise.resolve() : acertarHora(false).catch(() => {})).then(atualizar);
   setInterval(() => { if (!document.hidden) atualizar(); }, 30000);
 }

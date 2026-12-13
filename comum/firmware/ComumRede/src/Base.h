@@ -53,7 +53,8 @@ void atender();                  // no loop()
 
 // Para os endereços próprios do módulo
 WebServer& servidor();
-bool autorizado();  // responde 401 sozinho se não estiver
+bool autorizado();  // responde 401 sozinho se não estiver (vale X-Token ou o cookie <chave>_token)
+bool autorizadoSemResponder();  // o mesmo, sem responder nada
 bool lerCorpo(JsonDocument& doc);
 void responderJson(int codigo, const JsonDocument& doc);
 void responderOk();

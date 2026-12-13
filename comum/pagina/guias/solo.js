@@ -9,6 +9,9 @@
   const grafico = criarGrafico("soloGrafico", {
     titulo: "Umidade do solo", unidade: "%", min: 0, max: 100, marcasY: [0, 25, 50, 75, 100], diasGuardados: 75,
     faixas: () => { const L = limites(); return [{de: L.encharcado, ate: 100, cor: "#2B6CA3"}, {de: L.atencao, ate: L.encharcado, cor: "#2F6B4F"}, {de: L.critico, ate: L.atencao, cor: "#B7791F"}, {de: 0, ate: L.critico, cor: "#B42318"}]; },
+    limites: () => { const L = limites(); return [
+      {valor: L.encharcado, cor: "#2B6CA3", nome: "Encharcado", acima: true}, {valor: L.encharcado, cor: "#2F6B4F", nome: "Ideal"},
+      {valor: L.atencao, cor: "#B7791F", nome: "Atenção"}, {valor: L.critico, cor: "#B42318", nome: "Crítico"}]; },
     legenda: [{nome: "Encharcado", cor: "var(--agua)"}, {nome: "Ideal", cor: "var(--destaque)"}, {nome: "Atenção", cor: "var(--calor)"}, {nome: "Crítico", cor: "var(--erro)"}],
     buscar: async (t0, t1) => escolhido == null ? [] :
       ((await api(`/api/historico?serie=solo-${escolhido}&desde=${Math.floor(t0)}&ate=${Math.floor(t1)}`)).pontos || []).map(([t, u]) => [t, u / 10])
@@ -19,6 +22,9 @@
     abrir: () => grafico.desenhar(),
     estado(e) {
       const lista = e.solo || [];
+      // No computador os cartões dividem a linha: 2 = meio a meio, até 5 por linha.
+      $("soloSensores").style.setProperty("--colunas", Math.max(1, Math.min(5, lista.length)));
+      $("soloSensores").style.setProperty("--colunas-cel", Math.max(1, Math.min(2, lista.length)));
       $("soloSensores").innerHTML = lista.length ? lista.map(s => `
         <div class="cartao estado ${texto(s.estado)}">
           <div class="linha"><span class="suave">${texto(s.nome)}</span><span class="selo">${NOMES[s.estado] || "Sem leitura"}</span></div>
