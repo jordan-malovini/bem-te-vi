@@ -251,6 +251,14 @@ dialog .acoes-dialogo .btn{flex:1}
               <p class="ajuda">Do manual do anemômetro. O comum é 2,4 km/h por pulso por segundo = 0,667 m/s. Ligue os dois fios no GPIO 13 e no GND (igual ao Sabiá); não precisa de mais nada.</p></div>
             <div class="campo"><label for="cAjusteTemp">Correção da temperatura (°C)</label><input type="number" id="cAjusteTemp" data-campo="ajuste_temp_c" min="-10" max="10" step="0.1">
               <p class="ajuda">Para alinhar o BME280 com um termômetro de referência.</p></div>
+            <div class="campo"><b>Detector de raios (AS3935)</b>
+              <p class="ajuda" id="raioDiag">Procurando o detector…</p></div>
+            <label class="interruptor"><span><b>Detector ao ar livre</b><span class="ajuda">Desligue se ele ficar dentro de casa ou de um galpão: o chip usa um ganho maior.</span></span><input type="checkbox" data-campo="raio_exterior"></label>
+            <div class="campo"><label for="cRaioRuido">Nível de ruído aceito (0 a 7)</label><input type="number" id="cRaioRuido" data-campo="raio_ruido" min="0" max="7" step="1">
+              <p class="ajuda">Comece em 2. Se aparecer "ruído alto" com frequência, suba um de cada vez: o detector fica menos sensível.</p></div>
+            <div class="campo"><label for="cRaioSintonia">Sintonia da antena (0 a 15)</label><input type="number" id="cRaioSintonia" data-campo="raio_sintonia" min="0" max="15" step="1">
+              <p class="ajuda">Muitos módulos trazem esse número na etiqueta ou no anúncio. Sem ele, deixe 0.</p></div>
+            <label class="interruptor"><span><b>Ignorar interferências</b><span class="ajuda">Ligado, o chip não avisa interferência (motor, lâmpada, bomba), só raio. Deixe desligado no começo, para ver se há.</span></span><input type="checkbox" data-campo="raio_mascarar"></label>
           </div>
         </details>
 
@@ -355,7 +363,7 @@ dialog .acoes-dialogo .btn{flex:1}
 
 <script>
 "use strict";
-const MODULO = {"nome": "Bem-te-vi", "subtitulo": "Estação meteorológica", "chave": "bemtevi", "prefixo_ap": "BemTeVi", "firmware_app": "bem-te-vi-esp32s3-app.bin", "guias": [{"id": "clima", "titulo": "Painel"}, {"id": "historico", "titulo": "Histórico"}], "padrao": {"mm_por_basculada": 0.2, "vento_ms_por_hz": 0.667, "ajuste_temp_c": 0}};
+const MODULO = {"nome": "Bem-te-vi", "subtitulo": "Estação meteorológica", "chave": "bemtevi", "prefixo_ap": "BemTeVi", "firmware_app": "bem-te-vi-esp32s3-app.bin", "guias": [{"id": "clima", "titulo": "Painel"}, {"id": "historico", "titulo": "Histórico"}], "padrao": {"mm_por_basculada": 0.2, "vento_ms_por_hz": 0.667, "ajuste_temp_c": 0, "raio_exterior": true, "raio_ruido": 2, "raio_sintonia": 0, "raio_mascarar": false}};
 /* =====================================================================
    BASE COMUM DA PÁGINA (Ninho, Sabiá Lite, Bem-te-vi, João-de-Barro...)
    Veio da página do João-de-Barro, que segue o padrão do Sabiá.
@@ -697,10 +705,13 @@ function iniciarPagina() {
         series: [{cor: "#2B6CA3", juntar: "soma", buscar: async (t0, t1) => [...]}]},
        {titulo: "Vento", unidade: "km/h", series: [{nome: "Vento", cor: ..., buscar}, {nome: "Rajada", juntar: "max", ...}]},
      ], {diasGuardados: 75});
-   Cada gráfico: titulo, unidade, casas, tipo ("linha" ou "barras"), min/max/marcasY
-   (sem eles a escala se ajusta aos dados), folga (margem da escala automática),
-   faixas(), vazio (texto quando não há dado). Cada série: nome, cor, buscar(t0, t1)
-   e juntar ("media", "max", "min" ou "soma") para somar os pontos de um mesmo bloco.
+   Cada gráfico: titulo, unidade, casas, tipo ("linha", "barras" ou "pontos": um
+   ponto por leitura, sem juntar), min/max/marcasY (sem eles a escala se ajusta aos
+   dados), folga (margem da escala automática), faixas(), vazio (texto quando não há
+   dado), rotuloY(v) (texto das marcas do eixo), quando() (false: o cartão some) e
+   longo: {...} (o que muda na Semana e no Mês, ex.: pontos no Dia e barras no resto).
+   Cada série: nome, cor, buscar(t0, t1), juntar ("media", "max", "min" ou "soma")
+   para os pontos de um mesmo bloco, e oculta (não desenha; só aparece na dica).
    Linhas usam blocos de 30 min (dia), 2 h (semana) e 6 h (mês); barras, 1 h no dia
    e 1 dia na semana e no mês.
 
@@ -734,11 +745,13 @@ function criarGraficos(id, defs, op = {}) {
   const g = {periodo: "dia", desloc: 0, cache: new Map()};
   const cartao = (d, i) => `
     <div class="cartao grafico" data-g="${i}">
-      <div class="linha" style="margin-bottom:8px"><h3 class="titulo-secao">${texto(d.titulo)} <small class="suave" style="font-weight:400">${texto(d.unidade)}</small></h3><span class="suave pequeno" data-resumo></span></div>
+      <div class="linha" style="margin-bottom:8px"><h3 class="titulo-secao" data-titulo></h3><span class="suave pequeno" data-resumo></span></div>
       <div data-svg></div>
       <p class="dica suave pequeno">&nbsp;</p>
-      ${d.legenda || d.series.length > 1 ? `<div class="legenda">${(d.legenda || d.series).map(l => `<span><i style="background:${l.cor}"></i>${texto(l.nome)}</span>`).join("")}</div>` : ""}
+      <div class="legenda" data-legenda></div>
     </div>`;
+  // No Dia vale o gráfico como foi pedido; na Semana e no Mês entra o que estiver em "longo".
+  const defDe = c => g.periodo !== "dia" && c.def.longo ? Object.assign({}, c.def, c.def.longo) : c.def;
   raiz.innerHTML = `
     <div class="controles" style="margin-bottom:12px">
       <div class="periodos"><button type="button" data-p="dia" class="ativo">Dia</button><button type="button" data-p="semana">Semana</button><button type="button" data-p="mes">Mês</button></div>
@@ -794,11 +807,16 @@ function criarGraficos(id, defs, op = {}) {
     }));
   }
 
-  function desenharCartao(c, per, dados) {
-    const d = c.def, casas = d.casas == null ? 0 : d.casas, barras = d.tipo === "barras";
+  function desenharCartao(c, d, per, dados) {
+    const casas = d.casas == null ? 0 : d.casas, barras = d.tipo === "barras", pontosSoltos = d.tipo === "pontos";
     const q = s => c.el.querySelector(s);
-    const series = d.series.map((s, i) => ({cor: s.cor || "#1B2A22", nome: s.nome || "", pts: juntar(dados[i], per, barras, s.juntar || (barras ? "soma" : "media"))}));
-    const todos = series.flatMap(s => s.pts.map(p => p.v));
+    q("[data-titulo]").innerHTML = `${texto(d.titulo)} <small class="suave" style="font-weight:400">${texto(d.unidade)}</small>`;
+    const visiveis = d.legenda || d.series.filter(s => !s.oculta);
+    q("[data-legenda]").innerHTML = d.legenda || visiveis.length > 1 ? visiveis.map(l => `<span><i style="background:${l.cor}"></i>${texto(l.nome)}</span>`).join("") : "";
+    const series = d.series.map((s, i) => ({cor: s.cor || "#1B2A22", nome: s.nome || "", oculta: !!s.oculta,
+      pts: pontosSoltos ? dados[i].filter(([t]) => t >= per.t0 && t < per.t1).map(([t, v], k) => ({k, t, ini: t, fim: t, v}))
+                        : juntar(dados[i], per, barras, s.juntar || (barras ? "soma" : "media"))}));
+    const todos = series.filter(s => !s.oculta).flatMap(s => s.pts.map(p => p.v));
     let {min, max, marcasY} = d;
     if (min == null || max == null) {
       const folga = d.folga || 0;
@@ -817,7 +835,7 @@ function criarGraficos(id, defs, op = {}) {
       s += `<rect x="${E}" y="${Y(f.ate)}" width="${largura}" height="${Math.max(0, Y(f.de) - Y(f.ate))}" fill="${f.cor}" opacity=".12"/>`;
     for (const v of marcasY) {
       s += `<line x1="${E}" x2="${W - D}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E6E2D6"/>`;
-      s += `<text x="${E - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#55635B">${rotuloEixo(v)}</text>`;
+      s += `<text x="${E - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#55635B">${texto(d.rotuloY ? d.rotuloY(v) : rotuloEixo(v))}</text>`;
     }
     const marca = (t, rot, forte) => {
       const x = X(t);
@@ -840,8 +858,13 @@ function criarGraficos(id, defs, op = {}) {
 
     if (todos.length) {
       series.forEach((se, i) => {
+        if (se.oculta) return;
+        if (pontosSoltos) {
+          for (const p of se.pts) s += `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4.5" fill="${se.cor}" fill-opacity=".55" stroke="${se.cor}" stroke-width="1"/>`;
+          return;
+        }
         if (barras) {
-          const n = series.length;
+          const n = series.filter(x => !x.oculta).length;
           for (const p of se.pts) {
             const x0 = X(p.ini), w = (X(p.fim) - x0) * 0.72, x = x0 + (X(p.fim) - x0) * 0.14 + w / n * i;
             s += `<rect x="${x.toFixed(1)}" y="${Y(Math.max(p.v, min)).toFixed(1)}" width="${Math.max(1, w / n - 1).toFixed(1)}" height="${Math.max(0, Y(min) - Y(p.v)).toFixed(1)}" rx="1.5" fill="${se.cor}"/>`;
@@ -855,7 +878,7 @@ function criarGraficos(id, defs, op = {}) {
       });
       const vs = series[0].pts.map(p => p.v), un = " " + d.unidade;
       let resumo = "";
-      if (d.resumo) resumo = d.resumo(series.map(x => x.pts.map(p => p.v)));
+      if (d.resumo) resumo = d.resumo(series.map(x => x.pts.map(p => p.v)), g.periodo);
       else if (barras && (d.series[0].juntar || "soma") === "soma") resumo = "total " + num(vs.reduce((a, b) => a + b, 0), casas) + un;
       else if (series.length === 1) resumo = "mín " + num(Math.min(...vs), casas) + " · média " + num(vs.reduce((a, b) => a + b, 0) / vs.length, casas) + " · máx " + num(Math.max(...vs), casas) + un;
       q("[data-resumo]").textContent = resumo;
@@ -864,11 +887,11 @@ function criarGraficos(id, defs, op = {}) {
       q("[data-resumo]").textContent = "";
     }
     s += `<line class="guia" y1="${T}" y2="${H - B}" stroke="#8A948E" stroke-dasharray="3 3" visibility="hidden"/>`;
-    if (!barras) series.forEach((se, i) => { s += `<circle class="marca-ponto" data-i="${i}" r="4" fill="#fff" stroke="${se.cor}" stroke-width="2" visibility="hidden"/>`; });
+    if (!barras) series.forEach((se, i) => { if (!se.oculta) s += `<circle class="marca-ponto" data-i="${i}" r="${pontosSoltos ? 6 : 4}" fill="${pontosSoltos ? "none" : "#fff"}" stroke="${se.cor}" stroke-width="2" visibility="hidden"/>`; });
     s += `</svg>`;
     alvo.innerHTML = s;
     q(".dica").innerHTML = "&nbsp;";
-    c.atual = {series, X, Y, W, casas, barras, dia: g.periodo === "dia"};
+    c.atual = {series, X, Y, W, casas, barras, pontosSoltos, def: d, dia: g.periodo === "dia"};
   }
 
   g.desenhar = async function () {
@@ -878,19 +901,24 @@ function criarGraficos(id, defs, op = {}) {
     q("[data-depois]").disabled = g.desloc >= 0;
     q("[data-antes]").disabled = per.t0 < per.agora - (op.diasGuardados || 75) * DIA;
     await Promise.all(cartoes.map(async c => {
-      const dados = await Promise.all(c.def.series.map(se => pontos(se, per.t0, per.t1, per.agora).catch(() => [])));
+      const mostrar = !c.def.quando || c.def.quando();
+      c.el.classList.toggle("oculto", !mostrar);
+      if (!mostrar) return;
+      const d = defDe(c);
+      const dados = await Promise.all(d.series.map(se => pontos(se, per.t0, per.t1, per.agora).catch(() => [])));
       const agora = periodo();
       if (agora.t0 !== per.t0 || agora.t1 !== per.t1) return;  // a pessoa já mudou de período
-      desenharCartao(c, per, dados);
+      desenharCartao(c, d, per, dados);
     }));
   };
 
   function mostrarPonto(c, ev) {
     const svg = c.el.querySelector("svg"), a = c.atual;
     if (!svg || !a) return;
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * a.W / r.width;
+    if (a.pontosSoltos) return mostrarPontoSolto(c, svg, a, px, (ev.clientY - r.top) * a.W / r.width);
     const tempos = [...new Set(a.series.flatMap(se => se.pts.map(p => p.t)))];
     if (!tempos.length) return;
-    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * a.W / r.width;
     let t = tempos[0];
     for (const x of tempos) if (Math.abs(a.X(x) - px) < Math.abs(a.X(t) - px)) t = x;
     const x = a.X(t), guia = svg.querySelector(".guia");
@@ -900,13 +928,31 @@ function criarGraficos(id, defs, op = {}) {
     a.series.forEach((se, i) => {
       const p = se.pts.find(p => p.t === t), m = svg.querySelector(`.marca-ponto[data-i="${i}"]`);
       if (m) { m.setAttribute("visibility", p ? "visible" : "hidden"); if (p) { m.setAttribute("cx", x); m.setAttribute("cy", a.Y(p.v)); } }
-      if (p) { ref = ref || p; partes.push((se.nome ? se.nome + " " : "") + num(p.v, a.casas + (a.barras || a.series.length > 1 ? 0 : 1)) + " " + c.def.unidade); }
+      if (p) {
+        ref = ref || p;
+        const valor = a.def.textoValor ? a.def.textoValor(p.v, i) : num(p.v, a.casas + (a.barras || a.series.length > 1 ? 0 : 1)) + " " + (se.unidade || a.def.unidade);
+        partes.push((se.nome ? se.nome + " " : "") + valor);
+      }
     });
     const hora = d => d.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
     const ini = new Date(ref.ini * 1000), diaTodo = ref.fim - ref.ini >= DIA - 3600;
     const data = ini.toLocaleDateString("pt-BR", {weekday: "short", day: "2-digit", month: "2-digit"}).replace(".", "");
     const quando = diaTodo ? data : a.dia ? hora(ini) + (a.barras ? "–" + hora(new Date(ref.fim * 1000)) : "") : data + " " + hora(ini);
     c.el.querySelector(".dica").textContent = quando + ": " + partes.join(" · ");
+  }
+  // Pontos soltos (um raio, por exemplo): o mais perto do dedo, nas duas direções.
+  function mostrarPontoSolto(c, svg, a, px, py) {
+    let melhor = null, dist = Infinity, cor = "";
+    for (const se of a.series) for (const p of se.pts) {
+      const dx = a.X(p.t) - px, dy = a.Y(p.v) - py, d2 = dx * dx + dy * dy;
+      if (d2 < dist) { dist = d2; melhor = p; cor = se.cor; }
+    }
+    if (!melhor) return;
+    const x = a.X(melhor.t), guia = svg.querySelector(".guia"), m = svg.querySelector(".marca-ponto");
+    guia.setAttribute("x1", x); guia.setAttribute("x2", x); guia.setAttribute("visibility", "visible");
+    if (m) { m.setAttribute("cx", x); m.setAttribute("cy", a.Y(melhor.v)); m.setAttribute("stroke", cor); m.setAttribute("visibility", "visible"); }
+    const hora = new Date(melhor.t * 1000).toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
+    c.el.querySelector(".dica").textContent = hora + ": " + (a.def.textoValor ? a.def.textoValor(melhor.v, 0) : num(melhor.v, a.casas) + " " + a.def.unidade);
   }
   for (const c of cartoes) {
     c.el.querySelector("[data-svg]").addEventListener("pointermove", ev => mostrarPonto(c, ev));
@@ -924,10 +970,35 @@ function criarGraficos(id, defs, op = {}) {
 
 /* Guia CLIMA: estação meteorológica (Bem-te-vi, ou a estação do Sabiá Completo).
    /api/estado traz "clima": {temperatura, umidade, pressao, luz, chuva_hoje_mm, vento_ms, rajada_ms,
-   direcao_graus, raio_km, raios_hoje, tempo}. Campo ausente = sensor que não existe.
+   direcao_graus, raio_km (o mais perto na última meia hora; 0 = nenhum, 1 = em cima), raios_hoje,
+   raios_hora, raio_tendencia ("aproximando", "afastando" ou "parada"), tempo}. Campo ausente = sensor que não existe.
    /api/historico?serie=X&desde=&ate= traz {pontos: [[tempo, valor x10], ...]}, com X em temperatura,
-   temperatura_min, umidade, pressao, luz, chuva (mm em cada ponto, não o total do dia), vento e rajada (m/s). */
+   temperatura_min, umidade, pressao, luz, chuva (mm em cada ponto, não o total do dia), vento e rajada (m/s),
+   raio (um ponto por raio, em km; só no Dia), raios (quantos por dia) e raio_min (o mais perto do dia, km). */
 (() => {
+  // Demonstração: em alguns dias uma tempestade passa entre 4h e 8h, chegando de 37 km até perto e indo embora.
+  const DEGRAUS = [1, 5, 6, 8, 10, 12, 14, 17, 20, 24, 27, 31, 34, 37, 40];
+  function tempestade(dia0) {
+    const n = Math.round(dia0 / DIA), sorte = Math.abs((Math.sin(n * 7.13) * 9871.31) % 1);
+    if (sorte < 0.35) return [];
+    const lista = [], total = 15 + Math.round(sorte * 40);
+    for (let i = 0; i < total; i++) {
+      const f = i / total, longe = Math.abs(f - 0.55) * 2;  // 1 no começo e no fim, 0 no meio
+      const km = 3 + longe * 34 + 4 * Math.sin(i * 3.7 + n);
+      lista.push([dia0 + 4 * 3600 + f * 4 * 3600, DEGRAUS.reduce((a, b) => Math.abs(b - km) < Math.abs(a - km) ? b : a)]);
+    }
+    return lista;
+  }
+  function demoRaios(serie, desde, ate) {
+    const pontos = [];
+    for (let d = meiaNoite(desde); d < ate; d = meiaNoite(d + DIA + 3600)) {
+      const lista = tempestade(d).filter(([t]) => t >= desde && t < ate && t < Date.now() / 1000);
+      if (serie === "raio") lista.forEach(([t, km]) => pontos.push([t, km * 10]));
+      else if (serie === "raios" && d + 43200 >= desde && d + 43200 < ate) pontos.push([d + 43200, lista.length * 10]);
+      else if (serie === "raio_min" && lista.length) pontos.push([d + 43200, Math.min(...lista.map(x => x[1])) * 10]);
+    }
+    return pontos;
+  }
   const RUMOS = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
   const MEDIDAS = [
     ["temperatura", "Temperatura", v => num(v, 1) + " <span>°C</span>"],
@@ -937,7 +1008,10 @@ function criarGraficos(id, defs, op = {}) {
     ["vento_ms", "Vento", (v, c) => num(v * 3.6) + " <span>km/h" + (c.direcao_graus != null ? " " + RUMOS[Math.round(c.direcao_graus / 45) % 8] : "") + "</span>"],
     ["rajada_ms", "Rajada", v => num(v * 3.6) + " <span>km/h</span>"],
     ["luz", "Luz", v => num(v) + " <span>lux</span>"],
-    ["raio_km", "Raio mais perto", (v, c) => (v > 0 ? num(v) + " <span>km</span>" : "Nenhum") + (c.raios_hoje ? `<p class="suave pequeno detalhe">${c.raios_hoje} hoje</p>` : "")]
+    ["raio_km", "Raio mais perto", (v, c) => (!v ? "Nenhum" : v <= 1 ? "Em cima" : num(v) + " <span>km</span>") +
+      ((d => d ? `<p class="suave pequeno detalhe">${d}</p>` : "")([
+        c.raios_hora ? c.raios_hora + " na última hora" : "", c.raio_tendencia || "", c.raios_hoje ? c.raios_hoje + " hoje" : ""
+      ].filter(Boolean).join(" · ")))]
   ];
   // Mesmos gráficos e cores da guia Clima do Sabiá. Valores do /api/historico vêm x10.
   const serie = nome => async (t0, t1) =>
@@ -958,6 +1032,17 @@ function criarGraficos(id, defs, op = {}) {
      resumo: ([v, r]) => (v.length ? "média " + num(v.reduce((a, b) => a + b, 0) / v.length) : "") + (r.length ? " · rajada máx " + num(Math.max(...r)) : "") + " km/h",
      series: [{nome: "Vento", cor: "#2C7A7B", buscar: kmh("vento")},
               {nome: "Rajada", cor: "#9C4221", juntar: "max", buscar: kmh("rajada")}]},
+    // Raio: no Dia, um ponto por raio (hora x distância): descendo = tempestade chegando.
+    // Na Semana e no Mês, quantos raios por dia. Só aparece com detector de raios.
+    {titulo: "Raios", unidade: "km de distância", tipo: "pontos", min: 0, max: 40, marcasY: [0, 10, 20, 30, 40], casas: 0,
+     rotuloY: v => v ? num(v) : "perto", quando: () => !!(app.estado && app.estado.clima && app.estado.clima.raio_km != null),
+     vazio: "Nenhum raio neste dia", textoValor: v => v <= 1 ? "raio em cima" : "raio a " + num(v) + " km",
+     resumo: ([km]) => km.length ? (km.length === 1 ? "1 raio" : km.length + " raios") + " · mais perto " + (Math.min(...km) <= 1 ? "em cima" : num(Math.min(...km)) + " km") : "",
+     series: [{cor: "#C05621", buscar: serie("raio")}],
+     longo: {titulo: "Raios por dia", unidade: "", tipo: "barras", min: null, max: null, marcasY: null, rotuloY: null, vazio: "Nenhum raio neste período",
+       textoValor: (v, i) => i ? "o mais perto " + (v <= 1 ? "em cima" : "a " + num(v) + " km") : (v === 1 ? "1 raio" : num(v) + " raios"),
+       resumo: ([n]) => "total " + num(n.reduce((a, b) => a + b, 0)) + " raios",
+       series: [{cor: "#C05621", juntar: "max", buscar: serie("raios")}, {oculta: true, juntar: "min", buscar: serie("raio_min")}]}},
     {titulo: "Luz", unidade: "lux", tipo: "barras", casas: 0, vazio: "Sem leituras de luz neste período",
      resumo: ([l]) => l.length ? "máx " + num(Math.max(...l)) + " lux" : "",
      series: [{cor: "#D69E2E", juntar: "max", buscar: serie("luz")}]}
@@ -966,11 +1051,16 @@ function criarGraficos(id, defs, op = {}) {
     abrir: () => grafico.desenhar(),
     estado(e) {
       const c = e.clima;
+      // O gráfico de raio só existe com detector: redesenha quando isso muda (ou na primeira notícia da placa).
+      const temRaio = !!(c && c.raio_km != null);
+      if (temRaio !== grafico.temRaio && !$("clima").classList.contains("oculto")) grafico.desenhar();
+      grafico.temRaio = temRaio;
       $("climaNumeros").innerHTML = !c ? `<div class="cartao construcao"><p class="suave">Sem estação meteorológica ligada.</p></div>` :
         MEDIDAS.filter(([k]) => c[k] != null).map(([k, nome, f]) =>
           `<div class="cartao numero"><span class="suave pequeno">${nome}</span><div class="valor">${f(c[k], c)}</div></div>`).join("");
     },
-    demo: agora => ({clima: {temperatura: 27.4, umidade: 64, pressao: 1012, chuva_hoje_mm: 3.2, vento_ms: 2.5, rajada_ms: 6.1, direcao_graus: 120, luz: 42000, raio_km: 0, raios_hoje: 0, tempo: agora - 60}}),
+    demo: agora => ({clima: {temperatura: 27.4, umidade: 64, pressao: 1012, chuva_hoje_mm: 3.2, vento_ms: 2.5, rajada_ms: 6.1, direcao_graus: 120, luz: 42000,
+      raio_km: 8, raios_hora: 14, raio_tendencia: "aproximando", raios_hoje: 37, tempo: agora - 60}}),
     demoHistorico: p => {
       // Um dia de exemplo que se repete: calor à tarde, chuva no fim da tarde, vento à tarde.
       const desde = +p.get("desde"), ate = +p.get("ate"), pontos = [];
@@ -987,6 +1077,7 @@ function criarGraficos(id, defs, op = {}) {
         vento: t => Math.max(0.3, 1.8 + 1.4 * onda(t)),
         rajada: t => Math.max(1, 4 + 2.5 * onda(t))
       }[p.get("serie")];
+      if (p.get("serie").startsWith("raio")) return {pontos: demoRaios(p.get("serie"), desde, ate)};
       if (!valor) return null;
       for (let t = desde - desde % 600; t < ate; t += 600) pontos.push([t, Math.round(valor(t) * 10)]);
       return {pontos};
@@ -997,6 +1088,21 @@ function criarGraficos(id, defs, op = {}) {
 
 /* Guia HISTÓRICO: por enquanto só o CSV. Gancho para tabelas por dia de cada módulo. */
 registrarGuia("historico", {});
+
+
+/* Bem-te-vi: linha de diagnóstico do detector de raios em Ajustes > Estação.
+   /api/estado traz "raio": {sensor, endereco, interferencias_hoje, ruido_alto_hoje}. */
+registrarGuia("raioDiag", {
+  estado(e) {
+    const r = e.raio;
+    if (!r) return;
+    definir("raioDiag", !r.sensor
+      ? "Não encontrado. Confira VCC (3,3 V), GND, SDA, SCL e o IRQ no GPIO 5. No monitor serial, \"i2c\" lista o que responde (o AS3935 fica em 0x01, 0x02 ou 0x03)."
+      : "Encontrado em 0x" + r.endereco.toString(16).padStart(2, "0").toUpperCase() + ". Hoje: " +
+        r.interferencias_hoje + " interferência(s) e " + r.ruido_alto_hoje + " aviso(s) de ruído alto.");
+  },
+  demo: {raio: {sensor: true, endereco: 3, interferencias_hoje: 2, ruido_alto_hoje: 0}}
+});
 
 
 iniciarPagina();

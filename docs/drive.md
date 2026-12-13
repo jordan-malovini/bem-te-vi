@@ -51,6 +51,6 @@ Para ver as planilhas em gráficos, use [`tools/painel`](../tools/painel/README.
 | Coluna | Conteúdo |
 | --- | --- |
 | dia | data do registro |
-| tipo | `chuva`, `clima`, `rega` ou `evento` |
+| tipo | `chuva`, `clima`, `rega`, `evento` ou `raio` (valor1 = distância em km, 1 = em cima; valor2 = energia, número relativo) |
 | hora | hora do acontecimento |
 | valor1 a valor5 | chuva: mm no intervalo de 10 min. Clima: máxima, mínima, umidade, pressão e luz da hora. Rega: setor e segundos. Evento: o texto. |

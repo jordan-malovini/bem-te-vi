@@ -10,6 +10,7 @@ constexpr uint8_t PINO_SCL = 9;
 constexpr uint8_t PINO_PLUVIOMETRO = 14;  // reed do pluviômetro, ao GND (pull-up interno), igual ao Sabiá
 constexpr uint8_t PINO_ANEMOMETRO = 13;   // reed do anemômetro, ao GND (pull-up interno), igual ao Sabiá
 constexpr int8_t PINO_BIRUTA = 4;         // direção do vento (analógico, ADC1); -1 = sem biruta
+constexpr int8_t PINO_RAIO_IRQ = 5;       // IRQ do AS3935 (sobe a cada raio); -1 = sem fio, lê o chip a cada 0,5 s
 
 // Cartão microSD (OPCIONAL, SPI próprio): os mesmos pinos do Sabiá. Sem
 // cartão, o registro fica na memória da placa.

@@ -2,6 +2,7 @@
 #include <unity.h>
 
 #include "Medidas.h"
+#include "Raio.h"
 
 using namespace bemtevi;
 
@@ -92,6 +93,66 @@ static void test_calibracao_e_luz() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 1843.2f, luxDoVeml7700(1000));
 }
 
+
+static void test_raio_distancia_e_energia() {
+  TEST_ASSERT_EQUAL_UINT8(1, kmDoAs3935(0x01));    // em cima
+  TEST_ASSERT_EQUAL_UINT8(40, kmDoAs3935(0x28));
+  TEST_ASSERT_EQUAL_UINT8(17, kmDoAs3935(0xC0 | 17));  // bits 7 e 6 não contam
+  TEST_ASSERT_EQUAL_UINT8(0, kmDoAs3935(0x3F));    // fora do alcance
+  TEST_ASSERT_EQUAL_UINT8(0, kmDoAs3935(7));       // não é um degrau do chip
+  TEST_ASSERT_EQUAL_UINT32(0x1A2B3C, energiaDoAs3935(0x3C, 0x2B, 0xFA));  // só 5 bits do 0x06
+}
+
+static void test_raio_recentes() {
+  RaiosRecentes r;
+  TEST_ASSERT_EQUAL_UINT8(0, r.maisPertoKm(1000));
+  TEST_ASSERT_TRUE(r.tendencia(1000) == Tendencia::SemDados);
+  // Tempestade chegando: 31, 27, 24, 20, 17, 14 km a cada 2 min
+  const uint8_t km[] = {31, 27, 24, 20, 17, 14};
+  for (int i = 0; i < 6; i++) r.registrar(10000 + i * 120, km[i]);
+  TEST_ASSERT_EQUAL_UINT8(14, r.maisPertoKm(10700));
+  TEST_ASSERT_EQUAL_UINT16(6, r.naUltimaHora(10700));
+  TEST_ASSERT_TRUE(r.tendencia(10700) == Tendencia::Aproximando);
+  TEST_ASSERT_EQUAL_STRING("aproximando", textoTendencia(r.tendencia(10700)));
+  // Uma hora depois não conta mais
+  TEST_ASSERT_EQUAL_UINT8(0, r.maisPertoKm(10700 + 3600));
+  TEST_ASSERT_EQUAL_UINT16(0, r.naUltimaHora(10700 + 3700));
+  // Indo embora
+  RaiosRecentes s;
+  for (int i = 0; i < 6; i++) s.registrar(10000 + i * 120, km[5 - i]);
+  TEST_ASSERT_TRUE(s.tendencia(10700) == Tendencia::Afastando);
+  // Parada no mesmo lugar
+  RaiosRecentes p;
+  for (int i = 0; i < 6; i++) p.registrar(10000 + i * 120, i % 2 ? 12 : 10);
+  TEST_ASSERT_TRUE(p.tendencia(10700) == Tendencia::Parada);
+  // Muitos raios: guarda só os últimos MAXIMO
+  RaiosRecentes m;
+  for (uint32_t i = 0; i < 100; i++) m.registrar(20000 + i, 20);
+  TEST_ASSERT_EQUAL_UINT16(RaiosRecentes::MAXIMO, m.naUltimaHora(20100));
+  TEST_ASSERT_EQUAL_UINT32(20099, m.ultimoTempo());
+}
+
+static void test_raio_do_dia_e_linha() {
+  RaiosDoDia d;
+  d.somar(20); d.somar(8); d.somar(31);
+  TEST_ASSERT_EQUAL_UINT16(3, d.quantos);
+  TEST_ASSERT_EQUAL_UINT8(8, d.menorKm);
+  char linha[40];
+  formatarLinhaRaio(linha, sizeof(linha), 17 * 60 + 5, 12, 123456);
+  TEST_ASSERT_EQUAL_STRING("D;17:05;12;123456", linha);
+  uint16_t minuto; uint8_t km; uint32_t energia;
+  TEST_ASSERT_TRUE(lerLinhaRaio(linha, minuto, km, energia));
+  TEST_ASSERT_EQUAL_UINT16(17 * 60 + 5, minuto);
+  TEST_ASSERT_EQUAL_UINT8(12, km);
+  TEST_ASSERT_EQUAL_UINT32(123456, energia);
+  TEST_ASSERT_TRUE(lerLinhaRaio("D;00:00;1", minuto, km, energia));  // sem energia
+  TEST_ASSERT_EQUAL_UINT32(0, energia);
+  TEST_ASSERT_FALSE(lerLinhaRaio("T;17:05;12;1", minuto, km, energia));
+  TEST_ASSERT_FALSE(lerLinhaRaio("D;25:00;12;1", minuto, km, energia));
+  TEST_ASSERT_FALSE(lerLinhaRaio("D;10:00;0;1", minuto, km, energia));
+  TEST_ASSERT_FALSE(lerLinhaRaio("D;10:00;x", minuto, km, energia));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_chuva_e_vento);
@@ -102,5 +163,8 @@ int main() {
   RUN_TEST(test_vento_loop_atrasado_nao_inventa_segundos);
   RUN_TEST(test_filtro_descarta_salto);
   RUN_TEST(test_calibracao_e_luz);
+  RUN_TEST(test_raio_distancia_e_energia);
+  RUN_TEST(test_raio_recentes);
+  RUN_TEST(test_raio_do_dia_e_linha);
   return UNITY_END();
 }

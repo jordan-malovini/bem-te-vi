@@ -7,10 +7,12 @@
 // O registro (um arquivo por dia na memória da placa), o histórico dos
 // gráficos, a planilha CSV e o envio ao Google Drive também são do Sabiá:
 // src/registro.cpp. A estação funciona sozinha, sem o Ninho; a cada minuto
-// também manda clima e vento por ESP-NOW para quem estiver ouvindo. Próximos passos: raio (AS3935), biruta, LoRa, energia solar e dormir
-// entre leituras.
+// também manda clima, vento e raio por ESP-NOW para quem estiver ouvindo.
+// Raio (AS3935): src/detector_raio.cpp, ainda não testado na placa.
+// Próximos passos: biruta, LoRa, energia solar e dormir entre leituras.
 //
-// Monitor serial (115200): "i2c" lista quem responde no barramento.
+// Monitor serial (115200): "i2c" lista quem responde no barramento;
+// "raio 12" finge um raio a 12 km, para testar a página e o registro na bancada.
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WiFi.h>
@@ -20,7 +22,9 @@
 #include "Base.h"
 #include "Medidas.h"
 #include "Mensagem.h"
+#include "Raio.h"
 #include "pinos.h"
+#include "detector_raio.h"
 #include "registro.h"
 #include "sensores.h"
 
@@ -45,12 +49,17 @@ static void IRAM_ATTR isrVento() {
 
 // Calibração (Ajustes > Estação), gravada na placa.
 static bemtevi::Calibracao cal;
+static bemtevi::AjustesRaio ajRaio;
 static void lerCalibracao() {
   Preferences p;
   p.begin("estacao", true);
   cal.mmPorBasculada = p.getFloat("mm", cal.mmPorBasculada);
   cal.ventoMsPorHz = p.getFloat("vento", cal.ventoMsPorHz);
   cal.ajusteTempC = p.getFloat("temp", cal.ajusteTempC);
+  ajRaio.exterior = p.getBool("raioExt", ajRaio.exterior);
+  ajRaio.ruido = p.getUChar("raioRuido", ajRaio.ruido) & 0x07;
+  ajRaio.sintonia = p.getUChar("raioSint", ajRaio.sintonia) & 0x0F;
+  ajRaio.mascarar = p.getBool("raioMasc", ajRaio.mascarar);
   p.end();
   if (bemtevi::validarCalibracao(cal)) cal = bemtevi::Calibracao{};
 }
@@ -58,6 +67,10 @@ static void lerAjustes(JsonObject c) {
   c["mm_por_basculada"] = cal.mmPorBasculada;
   c["vento_ms_por_hz"] = cal.ventoMsPorHz;
   c["ajuste_temp_c"] = cal.ajusteTempC;
+  c["raio_exterior"] = ajRaio.exterior;
+  c["raio_ruido"] = ajRaio.ruido;
+  c["raio_sintonia"] = ajRaio.sintonia;
+  c["raio_mascarar"] = ajRaio.mascarar;
 }
 static const char* gravarAjustes(JsonVariantConst c) {
   bemtevi::Calibracao nova = cal;
@@ -65,14 +78,62 @@ static const char* gravarAjustes(JsonVariantConst c) {
   if (c["vento_ms_por_hz"].is<float>()) nova.ventoMsPorHz = c["vento_ms_por_hz"];
   if (c["ajuste_temp_c"].is<float>()) nova.ajusteTempC = c["ajuste_temp_c"];
   if (const char* e = bemtevi::validarCalibracao(nova)) return e;
+  bemtevi::AjustesRaio r = ajRaio;
+  if (c["raio_exterior"].is<bool>()) r.exterior = c["raio_exterior"];
+  if (c["raio_mascarar"].is<bool>()) r.mascarar = c["raio_mascarar"];
+  if (c["raio_ruido"].is<int>()) {
+    const int v = c["raio_ruido"];
+    if (v < 0 || v > 7) return "nivel de ruido do raio vai de 0 a 7";
+    r.ruido = static_cast<uint8_t>(v);
+  }
+  if (c["raio_sintonia"].is<int>()) {
+    const int v = c["raio_sintonia"];
+    if (v < 0 || v > 15) return "sintonia do raio vai de 0 a 15";
+    r.sintonia = static_cast<uint8_t>(v);
+  }
   Preferences p;
   p.begin("estacao", false);
   p.putFloat("mm", nova.mmPorBasculada);
   p.putFloat("vento", nova.ventoMsPorHz);
   p.putFloat("temp", nova.ajusteTempC);
+  p.putBool("raioExt", r.exterior);
+  p.putUChar("raioRuido", r.ruido);
+  p.putUChar("raioSint", r.sintonia);
+  p.putBool("raioMasc", r.mascarar);
   p.end();
   cal = nova;
+  ajRaio = r;
+  bemtevi::raioAplicar(ajRaio);
   return nullptr;
+}
+
+// Raio (AS3935): os últimos na memória para o cartão, cada um no registro do dia.
+static bemtevi::RaiosRecentes raios;
+static uint16_t interferenciasHoje = 0, ruidoAltoHoje = 0, raiosParaNinho = 0;
+static uint32_t diaDosContadores = 0;
+static void tratarRaio(const bemtevi::EventoRaio& ev) {
+  const uint32_t dia = comum::agora() / 86400;
+  if (dia != diaDosContadores) {
+    diaDosContadores = dia;
+    interferenciasHoje = ruidoAltoHoje = 0;
+  }
+  switch (ev.tipo) {
+    case bemtevi::TipoRaio::Raio:
+      if (ev.km == 0) break;  // mais de 40 km: o chip não diz onde
+      raios.registrar(comum::agora(), ev.km);
+      bemtevi::registroRaio(ev.km, ev.energia);
+      if (raiosParaNinho < 255) raiosParaNinho++;
+      Serial.printf("Raio a %u km (energia %lu)\r\n", ev.km, static_cast<unsigned long>(ev.energia));
+      break;
+    case bemtevi::TipoRaio::Interferencia:
+      if (interferenciasHoje < UINT16_MAX) interferenciasHoje++;
+      break;
+    case bemtevi::TipoRaio::RuidoAlto:
+      if (ruidoAltoHoje < UINT16_MAX) ruidoAltoHoje++;
+      break;
+    default:
+      break;
+  }
 }
 
 static bemtevi::JanelaVento janelaVento;
@@ -116,6 +177,19 @@ static void preencherEstado(JsonObject e) {
   if (!isnan(rajada)) c["rajada_ms"] = rajada;
   if (const char* nome = bemtevi::sensoresNomeClima()) c["sensor"] = nome;
   c["tempo"] = medidoEm;
+  if (bemtevi::raioPresente()) {
+    const uint32_t agora = comum::agora();
+    c["raio_km"] = raios.maisPertoKm(agora);  // 0 = nenhum na última meia hora; 1 = em cima
+    c["raios_hoje"] = bemtevi::registroRaiosHoje();
+    c["raios_hora"] = raios.naUltimaHora(agora);
+    if (const char* t = bemtevi::textoTendencia(raios.tendencia(agora))) c["raio_tendencia"] = t;
+    if (raios.ultimoTempo()) c["raio_ultimo"] = raios.ultimoTempo();
+  }
+  JsonObject r = e["raio"].to<JsonObject>();
+  r["sensor"] = bemtevi::raioPresente();
+  if (bemtevi::raioPresente()) r["endereco"] = bemtevi::raioEndereco();
+  r["interferencias_hoje"] = interferenciasHoje;
+  r["ruido_alto_hoje"] = ruidoAltoHoje;
   bemtevi::registroEstado(e);
 }
 
@@ -145,7 +219,9 @@ static void avisarNinho() {
   esp_now_send(TODOS, m, sizeof(m));
   comum::DadosVento v{isnan(vento) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(vento * 10)),
                       isnan(rajada) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(rajada * 10)),
-                      comum::SEM_VALOR, 0, 0};
+                      comum::SEM_VALOR, raios.maisPertoKm(comum::agora()),
+                      static_cast<uint8_t>(raiosParaNinho)};
+  raiosParaNinho = 0;
   comum::montarVento(m, comum::Cabecalho{comum::TipoMensagem::Vento, 1, numeroMensagem, 0}, v);
   esp_now_send(TODOS, m, sizeof(m));
 }
@@ -158,6 +234,7 @@ void setup() {
   bemtevi::sensoresIniciar();
   bemtevi::registroIniciar();
   lerCalibracao();
+  bemtevi::raioIniciar(ajRaio);
   pinMode(PINO_PLUVIOMETRO, INPUT_PULLUP);
   pinMode(PINO_ANEMOMETRO, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PINO_PLUVIOMETRO), isrChuva, FALLING);
@@ -181,8 +258,18 @@ static void comandoSerial() {
     const char ch = Serial.read();
     if (ch != '\n' && ch != '\r') { if (linha.length() < 40) linha += ch; continue; }
     linha.trim();
-    if (linha == "i2c") bemtevi::sensoresVarrerI2c();
-    else if (linha.length()) Serial.println("comandos: i2c");
+    if (linha == "i2c") {
+      bemtevi::sensoresVarrerI2c();
+    } else if (linha.startsWith("raio")) {  // "raio 12": finge um raio a 12 km (teste de bancada)
+      const int km = linha.length() > 5 ? linha.substring(5).toInt() : 10;
+      bemtevi::EventoRaio ev;
+      ev.tipo = bemtevi::TipoRaio::Raio;
+      ev.km = km >= 1 && km <= 40 ? static_cast<uint8_t>(km) : 10;
+      tratarRaio(ev);
+      Serial.printf("AS3935 %s\r\n", bemtevi::raioPresente() ? "encontrado" : "nao encontrado (raio fingido gravado assim mesmo)");
+    } else if (linha.length()) {
+      Serial.println("comandos: i2c, raio <km>");
+    }
     linha = "";
   }
 }
@@ -194,6 +281,7 @@ void loop() {
   janelaVento.tick(pulsosVento, agoraMs);
   bemtevi::registroTick(pulsosChuva, cal.mmPorBasculada);
   if (bemtevi::sensoresTick(agoraMs, cal.ajusteTempC)) medir();
+  tratarRaio(bemtevi::raioTick(agoraMs));
   static uint32_t ultimoAviso = 0;
   if (agoraMs - ultimoAviso > 60000u) {
     ultimoAviso = agoraMs;

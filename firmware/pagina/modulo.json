@@ -30,6 +30,10 @@
   "padrao": {
     "mm_por_basculada": 0.2,
     "vento_ms_por_hz": 0.667,
-    "ajuste_temp_c": 0
+    "ajuste_temp_c": 0,
+    "raio_exterior": true,
+    "raio_ruido": 2,
+    "raio_sintonia": 0,
+    "raio_mascarar": false
   }
 }

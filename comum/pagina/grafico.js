@@ -18,10 +18,13 @@
         series: [{cor: "#2B6CA3", juntar: "soma", buscar: async (t0, t1) => [...]}]},
        {titulo: "Vento", unidade: "km/h", series: [{nome: "Vento", cor: ..., buscar}, {nome: "Rajada", juntar: "max", ...}]},
      ], {diasGuardados: 75});
-   Cada gráfico: titulo, unidade, casas, tipo ("linha" ou "barras"), min/max/marcasY
-   (sem eles a escala se ajusta aos dados), folga (margem da escala automática),
-   faixas(), vazio (texto quando não há dado). Cada série: nome, cor, buscar(t0, t1)
-   e juntar ("media", "max", "min" ou "soma") para somar os pontos de um mesmo bloco.
+   Cada gráfico: titulo, unidade, casas, tipo ("linha", "barras" ou "pontos": um
+   ponto por leitura, sem juntar), min/max/marcasY (sem eles a escala se ajusta aos
+   dados), folga (margem da escala automática), faixas(), vazio (texto quando não há
+   dado), rotuloY(v) (texto das marcas do eixo), quando() (false: o cartão some) e
+   longo: {...} (o que muda na Semana e no Mês, ex.: pontos no Dia e barras no resto).
+   Cada série: nome, cor, buscar(t0, t1), juntar ("media", "max", "min" ou "soma")
+   para os pontos de um mesmo bloco, e oculta (não desenha; só aparece na dica).
    Linhas usam blocos de 30 min (dia), 2 h (semana) e 6 h (mês); barras, 1 h no dia
    e 1 dia na semana e no mês.
 
@@ -55,11 +58,13 @@ function criarGraficos(id, defs, op = {}) {
   const g = {periodo: "dia", desloc: 0, cache: new Map()};
   const cartao = (d, i) => `
     <div class="cartao grafico" data-g="${i}">
-      <div class="linha" style="margin-bottom:8px"><h3 class="titulo-secao">${texto(d.titulo)} <small class="suave" style="font-weight:400">${texto(d.unidade)}</small></h3><span class="suave pequeno" data-resumo></span></div>
+      <div class="linha" style="margin-bottom:8px"><h3 class="titulo-secao" data-titulo></h3><span class="suave pequeno" data-resumo></span></div>
       <div data-svg></div>
       <p class="dica suave pequeno">&nbsp;</p>
-      ${d.legenda || d.series.length > 1 ? `<div class="legenda">${(d.legenda || d.series).map(l => `<span><i style="background:${l.cor}"></i>${texto(l.nome)}</span>`).join("")}</div>` : ""}
+      <div class="legenda" data-legenda></div>
     </div>`;
+  // No Dia vale o gráfico como foi pedido; na Semana e no Mês entra o que estiver em "longo".
+  const defDe = c => g.periodo !== "dia" && c.def.longo ? Object.assign({}, c.def, c.def.longo) : c.def;
   raiz.innerHTML = `
     <div class="controles" style="margin-bottom:12px">
       <div class="periodos"><button type="button" data-p="dia" class="ativo">Dia</button><button type="button" data-p="semana">Semana</button><button type="button" data-p="mes">Mês</button></div>
@@ -115,11 +120,16 @@ function criarGraficos(id, defs, op = {}) {
     }));
   }
 
-  function desenharCartao(c, per, dados) {
-    const d = c.def, casas = d.casas == null ? 0 : d.casas, barras = d.tipo === "barras";
+  function desenharCartao(c, d, per, dados) {
+    const casas = d.casas == null ? 0 : d.casas, barras = d.tipo === "barras", pontosSoltos = d.tipo === "pontos";
     const q = s => c.el.querySelector(s);
-    const series = d.series.map((s, i) => ({cor: s.cor || "#1B2A22", nome: s.nome || "", pts: juntar(dados[i], per, barras, s.juntar || (barras ? "soma" : "media"))}));
-    const todos = series.flatMap(s => s.pts.map(p => p.v));
+    q("[data-titulo]").innerHTML = `${texto(d.titulo)} <small class="suave" style="font-weight:400">${texto(d.unidade)}</small>`;
+    const visiveis = d.legenda || d.series.filter(s => !s.oculta);
+    q("[data-legenda]").innerHTML = d.legenda || visiveis.length > 1 ? visiveis.map(l => `<span><i style="background:${l.cor}"></i>${texto(l.nome)}</span>`).join("") : "";
+    const series = d.series.map((s, i) => ({cor: s.cor || "#1B2A22", nome: s.nome || "", oculta: !!s.oculta,
+      pts: pontosSoltos ? dados[i].filter(([t]) => t >= per.t0 && t < per.t1).map(([t, v], k) => ({k, t, ini: t, fim: t, v}))
+                        : juntar(dados[i], per, barras, s.juntar || (barras ? "soma" : "media"))}));
+    const todos = series.filter(s => !s.oculta).flatMap(s => s.pts.map(p => p.v));
     let {min, max, marcasY} = d;
     if (min == null || max == null) {
       const folga = d.folga || 0;
@@ -138,7 +148,7 @@ function criarGraficos(id, defs, op = {}) {
       s += `<rect x="${E}" y="${Y(f.ate)}" width="${largura}" height="${Math.max(0, Y(f.de) - Y(f.ate))}" fill="${f.cor}" opacity=".12"/>`;
     for (const v of marcasY) {
       s += `<line x1="${E}" x2="${W - D}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E6E2D6"/>`;
-      s += `<text x="${E - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#55635B">${rotuloEixo(v)}</text>`;
+      s += `<text x="${E - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#55635B">${texto(d.rotuloY ? d.rotuloY(v) : rotuloEixo(v))}</text>`;
     }
     const marca = (t, rot, forte) => {
       const x = X(t);
@@ -161,8 +171,13 @@ function criarGraficos(id, defs, op = {}) {
 
     if (todos.length) {
       series.forEach((se, i) => {
+        if (se.oculta) return;
+        if (pontosSoltos) {
+          for (const p of se.pts) s += `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4.5" fill="${se.cor}" fill-opacity=".55" stroke="${se.cor}" stroke-width="1"/>`;
+          return;
+        }
         if (barras) {
-          const n = series.length;
+          const n = series.filter(x => !x.oculta).length;
           for (const p of se.pts) {
             const x0 = X(p.ini), w = (X(p.fim) - x0) * 0.72, x = x0 + (X(p.fim) - x0) * 0.14 + w / n * i;
             s += `<rect x="${x.toFixed(1)}" y="${Y(Math.max(p.v, min)).toFixed(1)}" width="${Math.max(1, w / n - 1).toFixed(1)}" height="${Math.max(0, Y(min) - Y(p.v)).toFixed(1)}" rx="1.5" fill="${se.cor}"/>`;
@@ -176,7 +191,7 @@ function criarGraficos(id, defs, op = {}) {
       });
       const vs = series[0].pts.map(p => p.v), un = " " + d.unidade;
       let resumo = "";
-      if (d.resumo) resumo = d.resumo(series.map(x => x.pts.map(p => p.v)));
+      if (d.resumo) resumo = d.resumo(series.map(x => x.pts.map(p => p.v)), g.periodo);
       else if (barras && (d.series[0].juntar || "soma") === "soma") resumo = "total " + num(vs.reduce((a, b) => a + b, 0), casas) + un;
       else if (series.length === 1) resumo = "mín " + num(Math.min(...vs), casas) + " · média " + num(vs.reduce((a, b) => a + b, 0) / vs.length, casas) + " · máx " + num(Math.max(...vs), casas) + un;
       q("[data-resumo]").textContent = resumo;
@@ -185,11 +200,11 @@ function criarGraficos(id, defs, op = {}) {
       q("[data-resumo]").textContent = "";
     }
     s += `<line class="guia" y1="${T}" y2="${H - B}" stroke="#8A948E" stroke-dasharray="3 3" visibility="hidden"/>`;
-    if (!barras) series.forEach((se, i) => { s += `<circle class="marca-ponto" data-i="${i}" r="4" fill="#fff" stroke="${se.cor}" stroke-width="2" visibility="hidden"/>`; });
+    if (!barras) series.forEach((se, i) => { if (!se.oculta) s += `<circle class="marca-ponto" data-i="${i}" r="${pontosSoltos ? 6 : 4}" fill="${pontosSoltos ? "none" : "#fff"}" stroke="${se.cor}" stroke-width="2" visibility="hidden"/>`; });
     s += `</svg>`;
     alvo.innerHTML = s;
     q(".dica").innerHTML = "&nbsp;";
-    c.atual = {series, X, Y, W, casas, barras, dia: g.periodo === "dia"};
+    c.atual = {series, X, Y, W, casas, barras, pontosSoltos, def: d, dia: g.periodo === "dia"};
   }
 
   g.desenhar = async function () {
@@ -199,19 +214,24 @@ function criarGraficos(id, defs, op = {}) {
     q("[data-depois]").disabled = g.desloc >= 0;
     q("[data-antes]").disabled = per.t0 < per.agora - (op.diasGuardados || 75) * DIA;
     await Promise.all(cartoes.map(async c => {
-      const dados = await Promise.all(c.def.series.map(se => pontos(se, per.t0, per.t1, per.agora).catch(() => [])));
+      const mostrar = !c.def.quando || c.def.quando();
+      c.el.classList.toggle("oculto", !mostrar);
+      if (!mostrar) return;
+      const d = defDe(c);
+      const dados = await Promise.all(d.series.map(se => pontos(se, per.t0, per.t1, per.agora).catch(() => [])));
       const agora = periodo();
       if (agora.t0 !== per.t0 || agora.t1 !== per.t1) return;  // a pessoa já mudou de período
-      desenharCartao(c, per, dados);
+      desenharCartao(c, d, per, dados);
     }));
   };
 
   function mostrarPonto(c, ev) {
     const svg = c.el.querySelector("svg"), a = c.atual;
     if (!svg || !a) return;
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * a.W / r.width;
+    if (a.pontosSoltos) return mostrarPontoSolto(c, svg, a, px, (ev.clientY - r.top) * a.W / r.width);
     const tempos = [...new Set(a.series.flatMap(se => se.pts.map(p => p.t)))];
     if (!tempos.length) return;
-    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * a.W / r.width;
     let t = tempos[0];
     for (const x of tempos) if (Math.abs(a.X(x) - px) < Math.abs(a.X(t) - px)) t = x;
     const x = a.X(t), guia = svg.querySelector(".guia");
@@ -221,13 +241,31 @@ function criarGraficos(id, defs, op = {}) {
     a.series.forEach((se, i) => {
       const p = se.pts.find(p => p.t === t), m = svg.querySelector(`.marca-ponto[data-i="${i}"]`);
       if (m) { m.setAttribute("visibility", p ? "visible" : "hidden"); if (p) { m.setAttribute("cx", x); m.setAttribute("cy", a.Y(p.v)); } }
-      if (p) { ref = ref || p; partes.push((se.nome ? se.nome + " " : "") + num(p.v, a.casas + (a.barras || a.series.length > 1 ? 0 : 1)) + " " + c.def.unidade); }
+      if (p) {
+        ref = ref || p;
+        const valor = a.def.textoValor ? a.def.textoValor(p.v, i) : num(p.v, a.casas + (a.barras || a.series.length > 1 ? 0 : 1)) + " " + (se.unidade || a.def.unidade);
+        partes.push((se.nome ? se.nome + " " : "") + valor);
+      }
     });
     const hora = d => d.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
     const ini = new Date(ref.ini * 1000), diaTodo = ref.fim - ref.ini >= DIA - 3600;
     const data = ini.toLocaleDateString("pt-BR", {weekday: "short", day: "2-digit", month: "2-digit"}).replace(".", "");
     const quando = diaTodo ? data : a.dia ? hora(ini) + (a.barras ? "–" + hora(new Date(ref.fim * 1000)) : "") : data + " " + hora(ini);
     c.el.querySelector(".dica").textContent = quando + ": " + partes.join(" · ");
+  }
+  // Pontos soltos (um raio, por exemplo): o mais perto do dedo, nas duas direções.
+  function mostrarPontoSolto(c, svg, a, px, py) {
+    let melhor = null, dist = Infinity, cor = "";
+    for (const se of a.series) for (const p of se.pts) {
+      const dx = a.X(p.t) - px, dy = a.Y(p.v) - py, d2 = dx * dx + dy * dy;
+      if (d2 < dist) { dist = d2; melhor = p; cor = se.cor; }
+    }
+    if (!melhor) return;
+    const x = a.X(melhor.t), guia = svg.querySelector(".guia"), m = svg.querySelector(".marca-ponto");
+    guia.setAttribute("x1", x); guia.setAttribute("x2", x); guia.setAttribute("visibility", "visible");
+    if (m) { m.setAttribute("cx", x); m.setAttribute("cy", a.Y(melhor.v)); m.setAttribute("stroke", cor); m.setAttribute("visibility", "visible"); }
+    const hora = new Date(melhor.t * 1000).toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"});
+    c.el.querySelector(".dica").textContent = hora + ": " + (a.def.textoValor ? a.def.textoValor(melhor.v, 0) : num(melhor.v, a.casas) + " " + a.def.unidade);
   }
   for (const c of cartoes) {
     c.el.querySelector("[data-svg]").addEventListener("pointermove", ev => mostrarPonto(c, ev));

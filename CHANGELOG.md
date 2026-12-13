@@ -2,6 +2,19 @@
 
 ## [0.1] - em desenvolvimento
 
+### Adicionado (13/12/2026): detector de raios AS3935 (ainda não testado na placa)
+- `src/detector_raio.cpp`: acha o AS3935 no I2C (0x03, 0x02 ou 0x01), calibra o oscilador ao ligar e lê cada
+  aviso pelo IRQ no GPIO 5 (sem o fio, lê a cada 0,5 s). Raio, interferência e ruído alto.
+- Contas em `lib/Medidas/src/Raio.h`, com testes: distância e energia do chip, os raios da última hora, o mais
+  perto da última meia hora e se a tempestade está aproximando, afastando ou parada.
+- Registro: cada raio vira `D;HH:MM;km;energia` no arquivo do dia (vai ao Drive como tipo `raio`), até 1000 por
+  dia; o total do dia vai para `/raios.csv`. `/api/historico`: `raio`, `raios` e `raio_min`.
+- `/api/estado`: `clima.raio_km`, `raios_hoje`, `raios_hora`, `raio_tendencia`, `raio_ultimo` e `raio` (diagnóstico).
+- Página: gráfico Raios (pontos no Dia, barras na Semana e no Mês) e Ajustes > Estação com o detector.
+- ESP-NOW: a mensagem de vento já leva ao Ninho o raio mais perto e quantos raios desde a última.
+- Monitor serial: `raio 12` finge um raio a 12 km, para testar na bancada.
+- Gráficos do clima de ponta a ponta no computador (um por linha).
+
 ### Corrigido (13/12/2026)
 - Guia Clima: tinha só o gráfico de temperatura. Agora tem os mesmos do Sabiá, com um seletor de período só
   (Dia, Semana, Mês): chuva em barras, temperatura máxima e mínima, umidade do ar, pressão, vento e rajada,
