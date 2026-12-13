@@ -80,4 +80,40 @@ DadosRega lerRega(const uint8_t* m) {
   return DadosRega{m[8], m[9], l16(m, 10), l16(m, 12), l16(m, 14)};
 }
 
+void montarOrdem(uint8_t* m, const Cabecalho& c, const DadosOrdem& d) {
+  montarCabecalho(m, c);
+  m[1] = static_cast<uint8_t>(TipoMensagem::Ordem);
+  p16(m, 8, d.para);
+  m[10] = static_cast<uint8_t>(d.pedido);
+  m[11] = d.prazo_min;
+  if (d.pedido == Pedido::Hora) {
+    p16(m, 12, static_cast<uint16_t>(d.hora & 0xFFFF));
+    p16(m, 14, static_cast<uint16_t>(d.hora >> 16));
+  } else {
+    m[12] = d.valor1;
+    m[13] = 0;
+    p16(m, 14, d.valor2);
+  }
+}
+
+DadosOrdem lerOrdem(const uint8_t* m) {
+  DadosOrdem d{};
+  d.para = l16(m, 8);
+  d.pedido = static_cast<Pedido>(m[10]);
+  d.prazo_min = m[11];
+  if (d.pedido == Pedido::Hora) {
+    d.hora = static_cast<uint32_t>(l16(m, 12)) | (static_cast<uint32_t>(l16(m, 14)) << 16);
+  } else {
+    d.valor1 = m[12];
+    d.valor2 = l16(m, 14);
+  }
+  return d;
+}
+
+bool ordemValeParaMim(const Cabecalho& c, const DadosOrdem& d, uint16_t meu_id) {
+  if (c.tipo != TipoMensagem::Ordem) return false;
+  if (d.para != PARA_TODOS && d.para != meu_id) return false;
+  return d.prazo_min == 0 || c.idade_s <= static_cast<uint32_t>(d.prazo_min) * 60;
+}
+
 }  // namespace comum

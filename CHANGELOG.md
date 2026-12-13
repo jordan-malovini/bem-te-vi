@@ -2,6 +2,12 @@
 
 ## [0.1] - em desenvolvimento
 
+### Adicionado (13/12/2026): ajustes pelo rádio
+- O Bem-te-vi passa a ouvir o ESP-NOW: manda os ajustes dele ao Ninho quando pedido e aplica os ajustes novos que o
+  Ninho manda em pedaços (os mesmos da página, com as mesmas conferências).
+- Base comum 0.4.0: ajustes pelo rádio em pedaços (`ComumLogica/src/Ajustes.h`, com testes) e o lado do módulo
+  (`ComumRede/src/AjustesRadio.h`); `lerConfig()` e `aplicarConfig()` na base, usados pela página e pelo rádio.
+
 ### Mudado (13/12/2026)
 - Página pronta para aparecer dentro do Ninho: endereços relativos ("./api/...", funcionam direto e pelo Ninho em
   `/m/<n>/`) e `?embutido` no endereço mostra só os Ajustes, sem menu. O Ninho usa isso em Ajustes de cada módulo,

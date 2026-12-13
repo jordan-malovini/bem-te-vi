@@ -235,7 +235,7 @@ $("btnSalvar").onclick = async () => {
     if (r.token) guardarSessao(r.token);  // senha nova: este aparelho continua lembrado
     marcarSujo(false);
     toast("Ajustes salvos." + (corpo.senha_wifi ? " A senha nova da rede própria vale na próxima vez que ela ligar." : "") +
-      (mudouCasa && corpo.casa_nome ? " Entrando no Wi-Fi da casa; confira em alguns segundos." : ""));
+      (mudouCasa && corpo.casa_nome ? " Entrando no Wi-Fi; confira em alguns segundos." : ""));
     preencherAjustes(await api("/api/config"));
     atualizar();
   } catch (e) { toast(e.message); }
@@ -267,7 +267,7 @@ if ($("arqImportar")) $("arqImportar").addEventListener("change", async ev => {
   } catch (e) { toast("Arquivo inválido"); }
 });
 aoClicar("btnPadrao", () => confirmar("Restaurar padrão?",
-  "Os ajustes voltam ao padrão de fábrica no formulário (o Wi-Fi da casa e o endereço do Drive ficam). Nada muda até você salvar.",
+  "Os ajustes voltam ao padrão de fábrica no formulário (o Wi-Fi e o endereço do Drive ficam). Nada muda até você salvar.",
   "Restaurar", () => { preencherAjustes(Object.assign({}, lerFormulario(), PADRAO), true); toast("Padrão no formulário. Confira e salve."); }));
 aoClicar("btnReiniciar", () => confirmar("Reiniciar a placa?", "A página volta em uns 20 segundos. Pela rede própria, conecte de novo no Wi-Fi do " + MODULO.nome + ".",
   "Reiniciar", async () => { try { await api("/api/reiniciar", {}); toast("Reiniciando…"); setTimeout(() => location.reload(), 20000); } catch (e) { toast(e.message); } }));

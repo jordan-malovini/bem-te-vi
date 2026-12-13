@@ -21,6 +21,8 @@
 
 #include "Base.h"
 #include "Medidas.h"
+#include "Ajustes.h"
+#include "AjustesRadio.h"
 #include "Mensagem.h"
 #include "Raio.h"
 #include "pinos.h"
@@ -198,14 +200,34 @@ static const uint8_t TODOS[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static bool radioPronto = false;
 static uint16_t numeroMensagem = 0;
 
+// Ajustes pelo rádio (base comum, AjustesRadio.h): o Ninho pede os ajustes daqui e manda os
+// novos em pedaços. O ESP-NOW chama aoReceber na tarefa do Wi-Fi: só copia; o loop trata.
+static constexpr uint16_t MEU_ID_RADIO = 1;  // o mesmo das mensagens de clima e vento
+static uint8_t filaRadio[4][comum::PEDACO_MENSAGEM_MAX];
+static uint8_t filaTamanho[4];
+static volatile uint8_t filaEntra = 0, filaSai = 0;
+static void aoReceber(const esp_now_recv_info_t*, const uint8_t* dados, int n) {
+  if (n < static_cast<int>(comum::TAMANHO_MENSAGEM) || n > static_cast<int>(comum::PEDACO_MENSAGEM_MAX)) return;
+  const uint8_t proximo = (filaEntra + 1) % 4;
+  if (proximo == filaSai) return;
+  memcpy(filaRadio[filaEntra], dados, n);
+  filaTamanho[filaEntra] = static_cast<uint8_t>(n);
+  filaEntra = proximo;
+}
+static void mandarRadio(const uint8_t* m, size_t n);
+
 static void iniciarRadio() {
   if (esp_now_init() != ESP_OK) return;
+  esp_now_register_recv_cb(aoReceber);
+  comum::ajustesRadioIniciar(MEU_ID_RADIO, mandarRadio);
   esp_now_peer_info_t p = {};
   memcpy(p.peer_addr, TODOS, 6);
   p.channel = 0;
   p.ifidx = WIFI_IF_AP;
   radioPronto = esp_now_add_peer(&p) == ESP_OK;
 }
+
+static void mandarRadio(const uint8_t* m, size_t n) { if (radioPronto) esp_now_send(TODOS, m, n); }
 
 static void avisarNinho() {
   if (!radioPronto) return;
@@ -276,6 +298,11 @@ static void comandoSerial() {
 
 void loop() {
   comum::atender();
+  while (filaSai != filaEntra) {
+    comum::ajustesRadioReceber(filaRadio[filaSai], filaTamanho[filaSai]);
+    filaSai = (filaSai + 1) % 4;
+  }
+  comum::ajustesRadioTick();
   comandoSerial();
   const uint32_t agoraMs = millis();
   janelaVento.tick(pulsosVento, agoraMs);

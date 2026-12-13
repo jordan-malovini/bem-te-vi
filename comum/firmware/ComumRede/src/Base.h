@@ -53,6 +53,9 @@ void atender();                  // no loop()
 
 // Para os endereços próprios do módulo
 WebServer& servidor();
+// Ajustes deste módulo: ler (sem as senhas) e aplicar, iguais à página e ao rádio.
+void lerConfig(JsonDocument& doc);
+const char* aplicarConfig(JsonVariantConst doc, bool* senhaNova = nullptr);  // nullptr = gravou
 bool autorizado();  // responde 401 sozinho se não estiver (vale X-Token ou o cookie <chave>_token)
 bool autorizadoSemResponder();  // o mesmo, sem responder nada
 bool lerCorpo(JsonDocument& doc);

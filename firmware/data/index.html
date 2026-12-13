@@ -268,15 +268,15 @@ html.embutido .barra-salvar{position:sticky!important;left:0!important;bottom:0!
         <details class="grupo">
           <summary><span>Rede<small>Wi-Fi e rede própria</small></span></summary>
           <div class="campos">
-            <p class="ajuda">Com o Wi-Fi da casa, a página abre no computador por <b>bemtevi.local</b> sem trocar de rede. A rede própria do Bem-te-vi continua ligada junto, de reserva. Deixe o nome vazio para não usar.</p>
-            <div class="status-lista"><div><span class="suave">Wi-Fi da casa</span><span id="casaStatus">–</span></div></div>
-            <div class="campo"><label for="cCasaNome">Wi-Fi da casa</label><input type="text" id="cCasaNome" data-campo="casa_nome" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+            <p class="ajuda">Com o Wi-Fi, a página abre no computador por <b>bemtevi.local</b> sem trocar de rede. A rede própria do Bem-te-vi continua ligada junto, de reserva. Deixe o nome vazio para não usar.</p>
+            <div class="status-lista"><div><span class="suave">Wi-Fi</span><span id="casaStatus">–</span></div></div>
+            <div class="campo"><label for="cCasaNome">Nome do Wi-Fi</label><input type="text" id="cCasaNome" data-campo="casa_nome" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
             <div class="campo"><label for="cCasaSenha">Senha do Wi-Fi</label><input type="password" id="cCasaSenha" data-campo="casa_senha" data-senha maxlength="64" autocomplete="new-password">
               <p class="ajuda">Deixe em branco para manter a atual.</p></div>
             <div class="status-lista"><div><span class="suave">Nome da rede própria</span><span id="apNome">–</span></div></div>
             <div class="campo"><label for="cSenhaWifi">Senha da rede própria</label><input type="password" id="cSenhaWifi" data-campo="senha_wifi" data-senha minlength="8" maxlength="63" autocomplete="new-password">
               <p class="ajuda">Mínimo de 8 caracteres. Em branco mantém a atual.</p></div>
-            <label class="interruptor"><span><b>Manter a rede própria sempre ligada</b><span class="ajuda">Se desligado, ela só liga quando o Wi-Fi da casa falha.</span></span><input type="checkbox" data-campo="ap_sempre"></label>
+            <label class="interruptor"><span><b>Manter a rede própria sempre ligada</b><span class="ajuda">Se desligado, ela só liga quando o Wi-Fi falha.</span></span><input type="checkbox" data-campo="ap_sempre"></label>
           </div>
         </details>
 
@@ -287,7 +287,7 @@ html.embutido .barra-salvar{position:sticky!important;left:0!important;bottom:0!
             <label class="interruptor"><span><b>Enviar ao Google Drive</b></span><input type="checkbox" data-campo="nuvem"></label>
             <div class="campo"><label for="cNuvemUrl">Endereço do Apps Script</label><input type="url" id="cNuvemUrl" data-campo="nuvem_url" maxlength="191" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></div>
             <div class="campo"><label for="cNuvemHoras">Enviar a cada</label><div class="unidade"><input type="number" id="cNuvemHoras" data-campo="nuvem_min" data-escala="60" min="0.1" max="168" step="0.1" inputmode="decimal"><span>horas</span></div>
-              <p class="ajuda">0,1 hora são 6 minutos. Precisa do Wi-Fi da casa.</p></div>
+              <p class="ajuda">0,1 hora são 6 minutos. Precisa do Wi-Fi.</p></div>
             <div class="campo"><button class="chip" id="btnEnviarDrive" type="button" style="justify-content:flex-start;min-height:40px;padding:0 14px">Enviar agora</button>
               <p class="ajuda">Salve antes.</p></div>
           </div>
@@ -296,7 +296,7 @@ html.embutido .barra-salvar{position:sticky!important;left:0!important;bottom:0!
         <details class="grupo">
           <summary><span>Data e hora<small>relógio da placa</small></span></summary>
           <div class="campos">
-            <label class="interruptor"><span><b>Acertar pela internet (NTP)</b><span class="ajuda">Quando estiver no Wi-Fi da casa. Sem internet, o relógio da placa continua valendo.</span></span><input type="checkbox" data-campo="ntp"></label>
+            <label class="interruptor"><span><b>Acertar pela internet (NTP)</b><span class="ajuda">Quando estiver no Wi-Fi. Sem internet, o relógio da placa continua valendo.</span></span><input type="checkbox" data-campo="ntp"></label>
             <div class="campo"><label for="cFuso">Fuso horário</label><select id="cFuso" data-campo="fuso_min" data-tipo="numero">
               <option value="-120">Fernando de Noronha (UTC−2)</option>
               <option value="-180">Brasília, São Paulo (UTC−3)</option>
@@ -333,7 +333,7 @@ html.embutido .barra-salvar{position:sticky!important;left:0!important;bottom:0!
             </div>
             <div class="campo"><span class="rotulo">Atualizar o firmware</span>
               <label class="btn contorno">Escolher o firmware (app.bin)<input type="file" id="arqFirmware" accept=".bin" hidden></label>
-              <p class="ajuda" id="textoFirmware">Use o <b>bem-te-vi-esp32s3-app.bin</b> (não o completo). Os ajustes e a senha continuam. Melhor pelo Wi-Fi da casa.</p></div>
+              <p class="ajuda" id="textoFirmware">Use o <b>bem-te-vi-esp32s3-app.bin</b> (não o completo). Os ajustes e a senha continuam. Melhor pelo Wi-Fi.</p></div>
           </div>
         </details>
 
@@ -604,7 +604,7 @@ $("btnSalvar").onclick = async () => {
     if (r.token) guardarSessao(r.token);  // senha nova: este aparelho continua lembrado
     marcarSujo(false);
     toast("Ajustes salvos." + (corpo.senha_wifi ? " A senha nova da rede própria vale na próxima vez que ela ligar." : "") +
-      (mudouCasa && corpo.casa_nome ? " Entrando no Wi-Fi da casa; confira em alguns segundos." : ""));
+      (mudouCasa && corpo.casa_nome ? " Entrando no Wi-Fi; confira em alguns segundos." : ""));
     preencherAjustes(await api("/api/config"));
     atualizar();
   } catch (e) { toast(e.message); }
@@ -636,7 +636,7 @@ if ($("arqImportar")) $("arqImportar").addEventListener("change", async ev => {
   } catch (e) { toast("Arquivo inválido"); }
 });
 aoClicar("btnPadrao", () => confirmar("Restaurar padrão?",
-  "Os ajustes voltam ao padrão de fábrica no formulário (o Wi-Fi da casa e o endereço do Drive ficam). Nada muda até você salvar.",
+  "Os ajustes voltam ao padrão de fábrica no formulário (o Wi-Fi e o endereço do Drive ficam). Nada muda até você salvar.",
   "Restaurar", () => { preencherAjustes(Object.assign({}, lerFormulario(), PADRAO), true); toast("Padrão no formulário. Confira e salve."); }));
 aoClicar("btnReiniciar", () => confirmar("Reiniciar a placa?", "A página volta em uns 20 segundos. Pela rede própria, conecte de novo no Wi-Fi do " + MODULO.nome + ".",
   "Reiniciar", async () => { try { await api("/api/reiniciar", {}); toast("Reiniciando…"); setTimeout(() => location.reload(), 20000); } catch (e) { toast(e.message); } }));

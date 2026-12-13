@@ -31,6 +31,8 @@ enum class TipoMensagem : uint8_t {
   Vento = 4,       // Bem-te-vi: vento e raio
   Rega = 5,        // Sabiá Lite: estado dos setores
   Ordem = 6,       // Ninho -> módulo: hora certa e pedidos
+  Ajustes = 7,     // ajustes em pedaços, nos dois sentidos (Ajustes.h); mensagem maior que 16 bytes
+  AjustesOk = 8,   // confirmação de um pedaço de ajustes
 };
 
 struct Cabecalho {
@@ -72,6 +74,29 @@ struct DadosRega {
   uint16_t avisos;        // bit 0 sem relógio, bit 1 pausa por chuva
 };
 
+// Ordem: Ninho -> módulo. Curta, com prazo: quem recebe depois do prazo descarta,
+// e o número da mensagem (cabeçalho) evita fazer duas vezes a mesma ordem
+// (o Ninho repete o envio para garantir que chega).
+//  8-9   para quem (ID do módulo; PARA_TODOS = todos)
+//  10    pedido (Pedido)
+//  11    prazo em minutos (0 = sem prazo)
+//  12    valor 1 (setor, programa 0-2 ou dias de pausa)
+//  13    reservado (0)
+//  14-15 valor 2 (minutos)
+//  Pedido::Hora usa 12-15 para os segundos desde 1970 (UTC).
+constexpr uint16_t PARA_TODOS = 0xFFFF;
+// EnviarAjustes: o módulo manda os ajustes atuais dele em pedaços (Ajustes.h), para o Ninho ter a cópia.
+enum class Pedido : uint8_t { Hora = 1, Ligar = 2, Parar = 3, PararTudo = 4, Programa = 5, Chuva = 6, EnviarAjustes = 7 };
+
+struct DadosOrdem {
+  uint16_t para;
+  Pedido pedido;
+  uint8_t prazo_min;
+  uint8_t valor1;
+  uint16_t valor2;
+  uint32_t hora;  // só em Pedido::Hora
+};
+
 void montarCabecalho(uint8_t* m, const Cabecalho& c);
 bool lerCabecalho(const uint8_t* m, size_t tamanho, Cabecalho& c);  // false = versão ou tamanho errado
 
@@ -83,5 +108,9 @@ DadosSolo lerSolo(const uint8_t* m);
 DadosClima lerClima(const uint8_t* m);
 DadosVento lerVento(const uint8_t* m);
 DadosRega lerRega(const uint8_t* m);
+void montarOrdem(uint8_t* m, const Cabecalho& c, const DadosOrdem& d);
+DadosOrdem lerOrdem(const uint8_t* m);
+// A ordem vale para este módulo agora? (destino certo e dentro do prazo, contando a idade da mensagem)
+bool ordemValeParaMim(const Cabecalho& c, const DadosOrdem& d, uint16_t meu_id);
 
 }  // namespace comum
