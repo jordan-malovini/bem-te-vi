@@ -23,6 +23,9 @@ namespace comum {
 constexpr uint8_t VERSAO_MENSAGEM = 1;
 constexpr size_t TAMANHO_MENSAGEM = 16;
 constexpr uint16_t SEM_VALOR = 0xFFFF;
+// Na temperatura (com sinal) SEM_VALOR seria -0,1 °C: a falta tem um valor próprio.
+constexpr int16_t SEM_TEMPERATURA = -32767 - 1;
+constexpr uint8_t SEM_DETECTOR_RAIO = 0xFF;  // em raio_km: a estação não tem detector de raios
 
 enum class TipoMensagem : uint8_t {
   Solo = 1,        // João-de-Barro: umidade

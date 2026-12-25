@@ -2,6 +2,18 @@
 
 ## [0.1] - em desenvolvimento
 
+### Corrigido (24/12/2026): revisão do ecossistema
+- Rajada falsa quando o programa fica ocupado (ex.: enviando ao Drive): os pulsos do atraso são divididos pelos
+  segundos que passaram.
+- Aviso de rádio: sem a medida, vai "sem valor" (antes: temperatura 0); sem detector de raios, não diz "nenhum raio".
+  Vai pela interface do Wi-Fi que estiver ligada, e o `/api/estado` diz o número de rádio (o Ninho junta os dois).
+- Contadores do raio zeram à meia-noite daqui (antes, às 21 h).
+- Envio ao Drive: um dia que não deu para ler agora é tentado de novo. Script único do sítio (`comum/drive`).
+- Placa N16R8 com os 16 MB (duas partições de 6 MB para o programa); a atualização recusa arquivo de placa menor.
+- Base comum 0.5.0: não trava ao ligar sem o módulo LoRa; a página não congela sem internet; atualização só com
+  senha e só do próprio módulo; hora aceita só de quem pode.
+- Um dia do registro que não puder ser lido não trava o envio dos outros ao Drive.
+
 ### Adicionado (13/12/2026): ajustes pelo rádio
 - O Bem-te-vi passa a ouvir o ESP-NOW: manda os ajustes dele ao Ninho quando pedido e aplica os ajustes novos que o
   Ninho manda em pedaços (os mesmos da página, com as mesmas conferências).

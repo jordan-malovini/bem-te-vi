@@ -33,6 +33,18 @@ SITIO/
 
 Abrindo o endereço no navegador aparece `{"ok":true,"servico":"SITIO",...}` e a pasta `SITIO` é criada.
 
+Na autorização o Google também pede para "enviar e-mail como você" e rodar sozinho de hora em hora: é para o e-mail de alerta, que só funciona se você ligar (abaixo).
+
+### E-mail de alerta (opcional)
+
+Hoje quem usa é o **Sabiá Lite**: avisa quando uma rega não acontece, quando a rega fica pausada demais, quando o aparelho reinicia por erro e quando ele fica **3 horas sem dar sinal** (e de novo quando volta).
+
+1. No editor do script `SITIO`, escolha a função `instalarAlertas` e clique em **Executar**. Autorize o que o Google pedir. Deve chegar o e-mail "SITIO: alertas instalados" (olhe também no spam).
+2. Se o script já estava publicado com o código antigo: **Implantar → Gerenciar implantações**, no lápis, "Versão: Nova versão", **Implantar**. O endereço continua o mesmo. Faça o passo 1 **antes**: publicar sem autorizar o e-mail pode parar o recebimento dos dados.
+3. No Sabiá Lite, em Ajustes → Registro e nuvem, ligue "E-mail de alerta", salve e toque em **Mandar e-mail de teste**.
+
+Para mandar para outro e-mail, preencha `EMAIL_DESTINO` no começo do script (e publique uma versão nova). São no máximo 12 alertas por dia por módulo.
+
 ### 2. O painel
 
 1. Outro projeto novo, com o nome `SITIO Painel`.

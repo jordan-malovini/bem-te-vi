@@ -85,7 +85,9 @@
       const temRaio = !!(c && c.raio_km != null);
       if (temRaio !== grafico.temRaio && !$("clima").classList.contains("oculto")) grafico.desenhar();
       grafico.temRaio = temRaio;
+      const velho = c && c.tempo > HORA_MINIMA && e.agora - c.tempo > 900;
       $("climaNumeros").innerHTML = !c ? `<div class="cartao construcao"><p class="suave">Sem estação meteorológica ligada.</p></div>` :
+        (velho ? `<p class="aviso" style="grid-column:1/-1">Sem notícia nova da estação: os números são de ${ha(e.agora - c.tempo)}.</p>` : "") +
         MEDIDAS.filter(([k]) => c[k] != null).map(([k, nome, f]) =>
           `<div class="cartao numero"><span class="suave pequeno">${nome}</span><div class="valor">${f(c[k], c)}</div></div>`).join("");
     },

@@ -7,10 +7,13 @@
 #include <Preferences.h>
 #include <Update.h>
 #include <WiFi.h>
+#include <esp_flash.h>
+#include <esp_partition.h>
 #include <esp_random.h>
 #include <sys/time.h>
 #include <time.h>
 
+#include "MarcaFirmware.h"
 #include "Texto.h"
 #include "modulo_gerado.h"
 #include "pagina_gz.h"
@@ -29,8 +32,11 @@ static char ssidAp[40] = "";
 static bool apLigado = false, conectada = false, reconfigurar = false, reiniciar = false, horaFeita = false;
 static bool pedidoNuvem = false;
 static uint32_t ultimaTentativaMs = 0, conectadaDesdeMs = 0, semCasaDesdeMs = 0;
-static uint32_t ultimoEnvio = 0;
+static uint32_t ultimoEnvio = 0, falhaNuvemMs = 0;
+static bool nuvemFalhou = false;
 static String ultimoErroNuvem;
+// Depois de um envio que falhou, o próximo automático espera isto (cada tentativa segura a página).
+static constexpr uint32_t ESPERA_APOS_FALHA_MS = 5 * 60000u;
 
 // ---------------------------------------------------------------- ajustes na NVS
 static void carregar() {
@@ -228,7 +234,12 @@ static void tratarHora() {
   if (!lerCorpo(doc)) return;
   const uint32_t novo = doc["agora"] | 0UL;
   if (novo < HORA_MINIMA) return erro(400, "hora invalida");
-  if (doc["fuso_min"].is<int>()) {
+  // Sem senha só acerta quem está sem hora ou tem um desvio pequeno (o Ninho faz isso
+  // sozinho); o fuso, só quem está sem hora.
+  const bool semHora = !horaValida(), dono = autorizadoSemResponder();
+  const int64_t desvio = static_cast<int64_t>(novo) - static_cast<int64_t>(agora());
+  if (!dono && !semHora && (desvio > 900 || desvio < -900)) return erro(403, "entre com a senha para mudar a hora");
+  if ((dono || semHora) && doc["fuso_min"].is<int>()) {
     const int fuso = doc["fuso_min"];
     if (fuso >= -720 && fuso <= 840 && fuso != cfg.fuso_min) {
       cfg.fuso_min = fuso;
@@ -354,14 +365,34 @@ static void tratarReiniciar() {
   reiniciar = true;
 }
 
+// Byte 3, 4 bits altos do começo do app: o tamanho de memória para o qual ele foi compilado
+// (2 = 4 MB, 4 = 16 MB). Precisa alcançar a última partição desta placa e caber no chip.
+bool imagemServeNestaPlaca(const uint8_t* cabecalho) {
+  uint32_t fisica = 0, ultima = 0;
+  if (esp_flash_get_physical_size(nullptr, &fisica) != ESP_OK) return true;  // sem como saber: deixa passar
+  for (esp_partition_iterator_t i = esp_partition_find(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, nullptr); i;
+       i = esp_partition_next(i)) {
+    const esp_partition_t* p = esp_partition_get(i);
+    if (p->address + p->size > ultima) ultima = p->address + p->size;
+  }
+  const uint32_t nova = 1UL << (20 + (cabecalho[3] >> 4));
+  return nova >= ultima && nova <= fisica;
+}
+
 // Gravar pelo Wi-Fi: o app .bin vai para a outra partição; só depois de
 // conferido o ESP passa a usar a versão nova. Se der errado, a atual continua.
 static String erroAtualizacao;
+static bool firmwareRecebido = false;
+// Vai dentro do firmware: um módulo recusa o arquivo que tem a marca de outro (MarcaFirmware.h).
+static const char MARCA[] __attribute__((used)) = "fw-ecossistema:" MODULO_CHAVE ";";
+static LeitorDeMarca leitorDeMarca(MARCA);
 
 static void receberFirmware() {
   HTTPUpload& up = web.upload();
   if (up.status == UPLOAD_FILE_START) {
     erroAtualizacao = "";
+    firmwareRecebido = false;
+    leitorDeMarca.reiniciar();
     if (!tokenIgual(token, web.header("X-Token").c_str())) {
       erroAtualizacao = "entre com a senha";
       return;
@@ -380,12 +411,24 @@ static void receberFirmware() {
       Update.abort();
       return;
     }
+    if (up.totalSize == 0 && !imagemServeNestaPlaca(up.buf)) {
+      erroAtualizacao = "esse arquivo e para uma placa com outro tamanho de memoria";
+      Update.abort();
+      return;
+    }
+    leitorDeMarca.alimentar(up.buf, up.currentSize);
+    if (leitorDeMarca.outro()[0]) {
+      erroAtualizacao = String("esse arquivo e do ") + leitorDeMarca.outro() + ": use o " MODULO_FIRMWARE_APP;
+      Update.abort();
+      return;
+    }
     if (Update.write(up.buf, up.currentSize) != up.currentSize) {
       erroAtualizacao = "falha ao gravar";
       Update.abort();
     }
   } else if (up.status == UPLOAD_FILE_END) {
-    if (!Update.end(true)) erroAtualizacao = "arquivo incompleto ou corrompido";
+    if (Update.end(true)) firmwareRecebido = true;
+    else erroAtualizacao = "arquivo incompleto ou corrompido";
   } else if (up.status == UPLOAD_FILE_ABORTED) {
     Update.abort();
     erroAtualizacao = "envio interrompido";
@@ -393,8 +436,10 @@ static void receberFirmware() {
 }
 
 static void tratarAtualizar() {
-  if (erroAtualizacao.length() || !Update.isFinished())
-    return erro(400, erroAtualizacao.length() ? erroAtualizacao.c_str() : "nenhum arquivo recebido");
+  if (!autorizado()) return;  // sem isto, um POST vazio reiniciava a placa
+  const bool gravou = firmwareRecebido && !erroAtualizacao.length();
+  firmwareRecebido = false;
+  if (!gravou) return erro(400, erroAtualizacao.length() ? erroAtualizacao.c_str() : "nenhum arquivo recebido");
   responderOk();
   reiniciar = true;
 }
@@ -461,12 +506,15 @@ static void cuidarDaCasa() {
       horaFeita = true;
       configTime(0, 0, "pool.ntp.org", "a.st1.ntp.br");  // a hora fica em UTC; o fuso é da página
     }
-    const bool naHora = cfg.nuvem && horaValida() && agora() - ultimoEnvio >= cfg.nuvem_min * 60u;
+    const bool naHora = cfg.nuvem && horaValida() && agora() - ultimoEnvio >= cfg.nuvem_min * 60u &&
+                        (!nuvemFalhou || millis() - falhaNuvemMs >= ESPERA_APOS_FALHA_MS);
     if (ganchos.enviarNuvem && (pedidoNuvem || naHora)) {
       pedidoNuvem = false;
       const char* e = ganchos.enviarNuvem();
       ultimoErroNuvem = e ? e : "";
-      if (!e) ultimoEnvio = agora();
+      nuvemFalhou = e != nullptr;
+      if (e) falhaNuvemMs = millis();
+      else ultimoEnvio = agora();
     }
     if (apLigado && !cfg.ap_sempre && millis() - conectadaDesdeMs > 60000u) desligarAp();
     return;

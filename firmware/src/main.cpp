@@ -7,9 +7,10 @@
 // O registro (um arquivo por dia na memória da placa), o histórico dos
 // gráficos, a planilha CSV e o envio ao Google Drive também são do Sabiá:
 // src/registro.cpp. A estação funciona sozinha, sem o Ninho; a cada minuto
-// também manda clima, vento e raio por ESP-NOW para quem estiver ouvindo.
+// também manda clima, vento e raio por ESP-NOW (e por LoRa, se houver o módulo)
+// para quem estiver ouvindo.
 // Raio (AS3935): src/detector_raio.cpp, ainda não testado na placa.
-// Próximos passos: biruta, LoRa, energia solar e dormir entre leituras.
+// Próximos passos: biruta, energia solar e dormir entre leituras.
 //
 // Monitor serial (115200): "i2c" lista quem responde no barramento;
 // "raio 12" finge um raio a 12 km, para testar a página e o registro na bancada.
@@ -27,6 +28,7 @@
 #include "Raio.h"
 #include "Resumo.h"
 #include "RadioLora.h"
+#include "RadioPerto.h"
 #include "pinos.h"
 #include "detector_raio.h"
 #include "registro.h"
@@ -119,7 +121,7 @@ static uint16_t interferenciasHoje = 0, ruidoAltoHoje = 0, raiosParaNinho = 0;
 static bool raioPerto = false;  // raio a 10 km ou menos: avisa o Ninho já, sem esperar os 5 min
 static uint32_t diaDosContadores = 0;
 static void tratarRaio(const bemtevi::EventoRaio& ev) {
-  const uint32_t dia = comum::agora() / 86400;
+  const uint32_t dia = (static_cast<int32_t>(comum::agora()) + comum::config().fuso_min * 60) / 86400;  // hora local
   if (dia != diaDosContadores) {
     diaDosContadores = dia;
     interferenciasHoje = ruidoAltoHoje = 0;
@@ -149,6 +151,7 @@ static float temperatura = NAN, umidade = NAN, pressao = NAN, luz = NAN;
 static float vento = NAN, rajada = NAN, chuvaHoje = 0;
 static bemtevi::ChuvaDoDia chuvaDoDia;
 static uint32_t medidoEm = 0;
+static constexpr uint16_t MEU_ID_RADIO = 1;  // o número desta estação nas mensagens de rádio
 static bemtevi::Resumo resumo;  // o que vai ao Ninho a cada 5 min (lib/Medidas/src/Resumo.h)
 
 // A cada leitura nova dos sensores (a cada 10 s, como no Sabiá).
@@ -177,6 +180,7 @@ static void medir() {
 }
 
 static void preencherEstado(JsonObject e) {
+  e["radio_id"] = MEU_ID_RADIO;  // o Ninho sabe que o que ouve por este número é esta estação
   JsonObject c = e["clima"].to<JsonObject>();
   if (!isnan(temperatura)) c["temperatura"] = temperatura;
   if (!isnan(umidade)) c["umidade"] = umidade;
@@ -204,13 +208,11 @@ static void preencherEstado(JsonObject e) {
 }
 
 // Para o Ninho (ESP-NOW, para todos que estiverem ouvindo)
-static const uint8_t TODOS[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static bool radioPronto = false;
 static uint16_t numeroMensagem = 0;
 
 // Ajustes pelo rádio (base comum, AjustesRadio.h): o Ninho pede os ajustes daqui e manda os
 // novos em pedaços. O ESP-NOW chama aoReceber na tarefa do Wi-Fi: só copia; o loop trata.
-static constexpr uint16_t MEU_ID_RADIO = 1;  // o mesmo das mensagens de clima e vento
 static uint8_t filaRadio[4][comum::PEDACO_MENSAGEM_MAX];
 static uint8_t filaTamanho[4];
 static volatile uint8_t filaEntra = 0, filaSai = 0;
@@ -228,11 +230,7 @@ static void iniciarRadio() {
   if (esp_now_init() != ESP_OK) return;
   esp_now_register_recv_cb(aoReceber);
   comum::ajustesRadioIniciar(MEU_ID_RADIO, mandarRadio);
-  esp_now_peer_info_t p = {};
-  memcpy(p.peer_addr, TODOS, 6);
-  p.channel = 0;
-  p.ifidx = WIFI_IF_AP;
-  radioPronto = esp_now_add_peer(&p) == ESP_OK;
+  radioPronto = true;  // para mandar: comum::pertoEnviar (RadioPerto.h)
 }
 
 // LoRa (opcional, base comum): mesmos pinos padrão de include/pinos.h, que dá para trocar em Ajustes
@@ -250,7 +248,7 @@ static void iniciarLora() {
 
 // Tudo o que vai ao Ninho sai pelos dois caminhos: ESP-NOW (perto) e LoRa (longe, se houver)
 static void mandarRadio(const uint8_t* m, size_t n) {
-  if (radioPronto) esp_now_send(TODOS, m, n);
+  if (radioPronto) comum::pertoEnviar(m, n);
   comum::loraEnviar(m, n);
 }
 
@@ -272,18 +270,19 @@ static void avisarNinho() {
   }
   uint8_t m[comum::TAMANHO_MENSAGEM];
   comum::DadosClima c{};
-  c.temperatura_x10 = isnan(x.temperatura) ? 0 : static_cast<int16_t>(lroundf(x.temperatura * 10));
+  // Sem a medida, vai "sem valor" (e não zero): o Ninho não mostra nem grava
+  c.temperatura_x10 = isnan(x.temperatura) ? comum::SEM_TEMPERATURA : static_cast<int16_t>(lroundf(x.temperatura * 10));
   c.umidade_x10 = isnan(x.umidade) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.umidade * 10));
   c.pressao_x10 = isnan(x.pressao) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.pressao * 10));
   c.chuva_x10 = static_cast<uint16_t>(lroundf(chuvaHoje * 10));
-  comum::montarClima(m, comum::Cabecalho{comum::TipoMensagem::Clima, 1, ++numeroMensagem, 0}, c);
+  comum::montarClima(m, comum::Cabecalho{comum::TipoMensagem::Clima, MEU_ID_RADIO, ++numeroMensagem, 0}, c);
   mandarRadio(m, sizeof(m));
   comum::DadosVento v{isnan(x.vento) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.vento * 10)),
                       isnan(x.rajada) ? comum::SEM_VALOR : static_cast<uint16_t>(lroundf(x.rajada * 10)),
-                      comum::SEM_VALOR, raios.maisPertoKm(comum::agora()),
+                      comum::SEM_VALOR, bemtevi::raioPresente() ? raios.maisPertoKm(comum::agora()) : comum::SEM_DETECTOR_RAIO,
                       static_cast<uint8_t>(raiosParaNinho)};
   raiosParaNinho = 0;
-  comum::montarVento(m, comum::Cabecalho{comum::TipoMensagem::Vento, 1, numeroMensagem, 0}, v);
+  comum::montarVento(m, comum::Cabecalho{comum::TipoMensagem::Vento, MEU_ID_RADIO, numeroMensagem, 0}, v);
   mandarRadio(m, sizeof(m));
 }
 

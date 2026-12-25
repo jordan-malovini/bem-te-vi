@@ -33,12 +33,18 @@ void JanelaVento::tick(uint32_t pulsosTotais, uint32_t agoraMs) {
     ultimoSegundoMs_ = agoraMs;
     return;
   }
-  if (agoraMs - ultimoSegundoMs_ > 5000) ultimoSegundoMs_ = agoraMs - 1000;  // o loop atrasou: não inventa segundos
-  while (agoraMs - ultimoSegundoMs_ >= 1000) {
-    ultimoSegundoMs_ += 1000;
-    const uint32_t n = pulsosTotais - contagemAnterior_;
-    contagemAnterior_ = pulsosTotais;
-    porSegundo_[indice_] = static_cast<uint16_t>(n > 65535 ? 65535 : n);
+  const uint32_t passados = (agoraMs - ultimoSegundoMs_) / 1000;
+  if (passados == 0) return;
+  ultimoSegundoMs_ += passados * 1000;
+  const uint32_t n = pulsosTotais - contagemAnterior_;
+  contagemAnterior_ = pulsosTotais;
+  // Se o loop atrasou (ex.: envio ao Drive), os pulsos do atraso são divididos pelos segundos
+  // que passaram. Todos num segundo só viravam uma rajada que não houve.
+  const uint32_t guardar = passados < SEGUNDOS ? passados : SEGUNDOS;
+  for (uint32_t k = 0; k < guardar; k++) {
+    const uint32_t parte = static_cast<uint32_t>(static_cast<uint64_t>(n) * (k + 1) / passados -
+                                                 static_cast<uint64_t>(n) * k / passados);
+    porSegundo_[indice_] = static_cast<uint16_t>(parte > 65535 ? 65535 : parte);
     indice_ = (indice_ + 1) % SEGUNDOS;
     if (preenchidos_ < SEGUNDOS) preenchidos_++;
   }
