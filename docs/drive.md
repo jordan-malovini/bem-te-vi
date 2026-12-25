@@ -1,28 +1,20 @@
 # Envio do registro ao Google Drive
 
-O BEM-TE-VI pode mandar o registro de cada dia para uma planilha no Google Drive. Quem recebe é um pequeno programa (Google Apps Script) que roda na sua conta do Google, de graça. O código dele está em [`tools/drive/Codigo.gs`](../tools/drive/Codigo.gs).
+O BEM-TE-VI pode mandar o registro de cada dia para uma planilha no Google Drive. Quem recebe é um pequeno programa (Google Apps Script) que roda na sua conta do Google, de graça: o script do sítio, [`comum/drive/Sitio.gs`](../comum/drive/Sitio.gs).
 
 **Estado:** testado com uma conta de verdade em 03/12/2026, pelo botão "Enviar agora". O envio automático depois da meia-noite ainda está em observação.
 
 ## Como funciona
 
 - Depois da meia-noite, a estação envia o arquivo do dia que acabou (chuva, clima e eventos).
-- O script grava as linhas numa planilha por semana (`BEM-TE-VI 2026-S46`, por exemplo), dentro da pasta `BEM-TE-VI` do seu Drive.
+- O script grava as linhas numa planilha por semana (`BEM-TE-VI Estação 2026-S50`, por exemplo), na pasta `SITIO/BEM-TE-VI` do seu Drive (se você já tinha a pasta `BEM-TE-VI` solta, ele continua nela).
 - A estação só considera o dia enviado quando o script responde que gravou. Enquanto não responde, o arquivo fica na memória da placa e o envio é tentado de novo (por até 60 dias).
 - Reenviar o mesmo dia não duplica linhas.
-- Sem internet nada se perde: a irrigação não depende do envio, e os arquivos ficam esperando.
+- Sem internet nada se perde: a estação não depende do envio, e os arquivos ficam esperando.
 
 ## Instalar o script (uma vez)
 
-1. Entre em [script.google.com](https://script.google.com) com a conta que vai guardar os dados. O ideal é uma conta só para o projeto.
-2. Clique em **Novo projeto** e dê o nome `BEM-TE-VI`.
-3. Apague o que estiver no editor e cole o conteúdo de `tools/drive/Codigo.gs`.
-4. Clique em **Implantar → Nova implantação**. Em "Tipo", escolha **App da Web**.
-5. Em "Executar como", deixe **Eu**. Em "Quem pode acessar", escolha **Qualquer pessoa**.
-6. Clique em **Implantar** e autorize o acesso ao Drive e às planilhas quando o Google pedir.
-7. Copie o **URL do app da Web** (termina em `/exec`).
-
-Para conferir, abra esse endereço no navegador: deve aparecer `{"ok":true,"servico":"BEM-TE-VI"}`.
+Só uma vez para o sítio todo: siga [comum/drive/README.md](../comum/drive/README.md) (um script só para todos os módulos, que grava o desta estação na pasta `SITIO/BEM-TE-VI`). Se você já instalou para outro módulo, é o mesmo endereço.
 
 ## Ligar na estação
 

@@ -1,5 +1,6 @@
 /* Guia SOLO: sensores de umidade do João-de-Barro.
-   /api/estado traz "solo": [{id, nome, umidade, estado, bateria, tempo}] (um ou vários sensores).
+   /api/estado traz "solo": [{id, nome, umidade, estado, bateria, tempo, falha}] (um ou vários sensores;
+   falha = sensor com defeito, como fio solto: vem sem umidade).
    /api/historico?serie=solo-<id>&desde=&ate= traz {pontos: [[tempo, umidade x10], ...]}. */
 (() => {
   const NOMES = {encharcado: "Encharcado", ideal: "Ideal", atencao: "Atenção", critico: "Crítico"};
@@ -26,8 +27,8 @@
       $("soloSensores").style.setProperty("--colunas", Math.max(1, Math.min(5, lista.length)));
       $("soloSensores").style.setProperty("--colunas-cel", Math.max(1, Math.min(2, lista.length)));
       $("soloSensores").innerHTML = lista.length ? lista.map(s => `
-        <div class="cartao estado ${texto(s.estado)}">
-          <div class="linha"><span class="suave">${texto(s.nome)}</span><span class="selo">${NOMES[s.estado] || "Sem leitura"}</span></div>
+        <div class="cartao estado ${s.falha ? "critico" : texto(s.estado)}">
+          <div class="linha"><span class="suave">${texto(s.nome)}</span><span class="selo">${s.falha ? "Defeito: confira o fio" : NOMES[s.estado] || "Sem leitura"}</span></div>
           <div class="valor">${s.umidade == null ? "–" : num(s.umidade, s.umidade < 100 ? 1 : 0)}<span>%</span></div>
           <div class="barra"><div style="width:${Math.max(0, Math.min(100, s.umidade || 0))}%"></div></div>
           <p class="suave pequeno">${s.tempo ? ha(e.agora - s.tempo) : "sem leitura"}${s.bateria ? " · bateria " + (BATERIA[s.bateria] || s.bateria) : ""}</p>

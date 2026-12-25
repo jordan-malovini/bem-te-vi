@@ -69,10 +69,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTAS="Compilado de ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) em $(date -u +%d/%m/%Y).
+          NOTAS="Compilado de ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) em $(date -u +%d/%m/%Y). Para a placa N16R8 (16 MB).
 
-          - bem-te-vi-esp32s3-completo.bin: gravar no endereço 0x0 (ex.: https://espressif.github.io/esptool-js/).
-          - bem-te-vi-esp32s3-app.bin: só o programa, para gravar pelo Wi-Fi (Ajustes > Sistema)."
+          - bem-te-vi-esp32s3-completo.bin: gravar no endereço 0x0 (ex.: https://espressif.github.io/esptool-js/). Apaga os ajustes e o registro da memória da placa.
+          - bem-te-vi-esp32s3-app.bin: só o programa, para gravar pelo Wi-Fi (Ajustes > Sistema). Mantém os ajustes.
+
+          Placa gravada antes de 24/12/2026: o formato antigo (4 MB) continua recebendo pelo Wi-Fi; para usar os 16 MB, grave o completo uma vez."
           if gh release view firmware-mais-recente >/dev/null 2>&1; then
             gh release delete firmware-mais-recente --yes --cleanup-tag
           fi

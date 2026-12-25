@@ -38,6 +38,29 @@ void lerGravados(const PinosLora& padrao) {
   p.end();
 }
 
+// Sem o módulo LoRa ligado, o RadioLib espera o BUSY por dezenas de segundos a cada comando e a
+// placa demora a ligar. O SX1262 parado segura o BUSY em nível baixo; sem módulo, o pino solto
+// vai para alto pelo resistor interno. Melhor conferir isso antes.
+bool moduloResponde(const PinosLora& p) {
+  pinMode(p.busy, INPUT_PULLUP);
+  pinMode(p.cs, OUTPUT);
+  digitalWrite(p.cs, LOW);  // acorda o rádio que ficou dormindo
+  delayMicroseconds(100);
+  digitalWrite(p.cs, HIGH);
+  if (p.reset >= 0) {
+    pinMode(p.reset, OUTPUT);
+    digitalWrite(p.reset, LOW);
+    delay(2);
+    digitalWrite(p.reset, HIGH);
+  }
+  const uint32_t inicio = millis();
+  do {
+    delay(1);
+    if (digitalRead(p.busy) == LOW) return true;
+  } while (millis() - inicio < 100);
+  return false;
+}
+
 bool entregar(void (*aoReceber)(const uint8_t*, size_t)) {
   uint8_t m[PEDACO_MENSAGEM_MAX];
   const size_t n = radio->getPacketLength();
@@ -58,6 +81,10 @@ bool loraIniciar(const PinosLora& padrao) {
   lerGravados(padrao);
   if (!pinos.ligado || pinos.cs < 0 || pinos.sck < 0 || pinos.dio1 < 0 || pinos.busy < 0) {
     Serial.println("[lora] desligado nos ajustes ou sem pinos: segue sem");
+    return false;
+  }
+  if (!moduloResponde(pinos)) {
+    Serial.println("[lora] nenhum modulo ligado (BUSY solto): segue sem");
     return false;
   }
   // O SPI principal (FSPI). Pode dividir o barramento com outro aparelho (o display do Sabiá Lite):

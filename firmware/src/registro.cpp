@@ -20,7 +20,7 @@
 // dias). No cartão ficam DIAS_NO_CARTAO dias.
 //
 // O envio ao Drive é o do Sabiá (src/drive.cpp de lá): cada dia encerrado vai
-// para um Apps Script (tools/drive/Codigo.gs), que grava numa planilha por
+// para o Apps Script do sítio (comum/drive/Sitio.gs), que grava numa planilha por
 // semana e responde {"ok":true}. O dia só conta como enviado com essa resposta.
 
 #include "registro.h"
@@ -80,6 +80,8 @@ static uint8_t nResumos = 0;
 static char ultimoErroDrive[64] = "";
 static RaiosDoDia raiosHoje;
 static uint16_t linhasRaioHoje = 0;
+static size_t diasContados = 0;   // para o /api/estado: contar os arquivos demora (no cartão, muito)
+static uint32_t contadosEmMs = 0;  // 0 = contar de novo
 
 // ---------------------------------------------------------------- datas
 
@@ -324,6 +326,7 @@ static void abrirDia(uint32_t dia, uint16_t minuto) {
   relerDia(dia, hoje);
   contarRaios(dia, raiosHoje, &linhasRaioHoje);
   carregarResumos(dia);
+  contadosEmMs = 0;
 }
 
 void registroIniciar() {
@@ -404,7 +407,11 @@ void registroEstado(JsonObject e) {
   r["ok"] = temArquivos && !falhaDeGravacao;
   r["cartao"] = noCartao;
   r["uso_pct"] = temArquivos ? usoPct() : -1;
-  r["dias"] = temArquivos ? diasGuardados().size() : 0;
+  if (temArquivos && (contadosEmMs == 0 || millis() - contadosEmMs > 10UL * 60UL * 1000UL)) {
+    diasContados = diasGuardados().size();
+    contadosEmMs = millis() | 1;
+  }
+  r["dias"] = temArquivos ? diasContados : 0;
   if (ultimoErroDrive[0]) r["erro_drive"] = ultimoErroDrive;
 }
 
@@ -549,16 +556,22 @@ void registroRotas(WebServer& s) { s.on("/historico.csv", HTTP_GET, tratarCsv); 
 
 // ---------------------------------------------------------------- Drive
 
-static bool lerDia(uint32_t dia, String& conteudo) {
+enum class LeituraDia { Ok, Pular, Depois };  // Depois = falhou agora (memória): tenta de novo
+
+static LeituraDia lerDia(uint32_t dia, String& conteudo) {
   conteudo = "";
   char caminho[20];
   caminhoDoDia(dia, caminho);
   File f = arquivos->open(caminho, FILE_READ);
-  if (!f) return false;
+  if (!f) return LeituraDia::Depois;
   const size_t tamanho = f.size();
-  if (tamanho == 0 || tamanho > TAMANHO_MAX_ARQUIVO || !conteudo.reserve(tamanho + 1)) {
+  if (tamanho == 0 || tamanho > TAMANHO_MAX_ARQUIVO) {  // vazio ou grande demais: não vai nunca
     f.close();
-    return false;
+    return LeituraDia::Pular;
+  }
+  if (!conteudo.reserve(tamanho + 1)) {
+    f.close();
+    return LeituraDia::Depois;
   }
   char bloco[257];
   while (f.available()) {
@@ -567,8 +580,9 @@ static bool lerDia(uint32_t dia, String& conteudo) {
     bloco[n] = 0;
     conteudo += bloco;
   }
+  const bool parou = f.available();  // a leitura falhou no meio
   f.close();
-  return conteudo.length() > 0;
+  return !parou && conteudo.length() ? LeituraDia::Ok : LeituraDia::Depois;
 }
 
 // Igual ao Sabiá: POST com o arquivo do dia, redirecionamento seguido à mão.
@@ -625,6 +639,8 @@ static bool transmitir(uint32_t dia, const String& conteudo) {
 // dias encerrados que faltam (até 7 por vez) e depois o de hoje até agora, este
 // sem marcar como enviado (depois da meia-noite ele vai inteiro e o script troca as linhas).
 const char* registroEnviarNuvem() {
+  static uint32_t diaQueFalhou = 0, desistidoAte = 0;
+  static uint8_t falhasDoDia = 0;
   if (!diaAberto) return "sem hora certa ainda";
   if (comum::config().nuvem_url[0] == 0) return "falta o endereco do Apps Script";
   uint32_t enviado = diaEnviado();
@@ -632,8 +648,20 @@ const char* registroEnviarNuvem() {
   uint8_t mandados = 0;
   String conteudo;
   for (uint32_t dia : diasGuardados()) {
-    if (dia < primeiro || dia >= hoje.dia() || mandados >= DIAS_POR_ENVIO) continue;
-    if (!lerDia(dia, conteudo)) continue;
+    if (dia < primeiro || dia <= desistidoAte || dia >= hoje.dia() || mandados >= DIAS_POR_ENVIO) continue;
+    const LeituraDia lido = lerDia(dia, conteudo);
+    if (lido == LeituraDia::Depois) {
+      if (dia != diaQueFalhou) {
+        diaQueFalhou = dia;
+        falhasDoDia = 0;
+      }
+      if (++falhasDoDia <= 5) return "nao deu para ler o registro agora";  // este dia vai na proxima vez
+      // Falha sempre: fica de lado até reiniciar, para não segurar os dias seguintes.
+      desistidoAte = dia;
+      registrarEvento("Um dia do registro nao pode ser lido e nao foi para o Drive");
+      continue;
+    }
+    if (lido == LeituraDia::Pular) continue;
     if (!transmitir(dia, conteudo)) return ultimoErroDrive;
     mandados++;
     enviado = dia;
@@ -646,7 +674,8 @@ const char* registroEnviarNuvem() {
     snprintf(texto, sizeof(texto), "Registro de %s enviado ao Drive", data);
     registrarEvento(texto);
   }
-  if (mandados < DIAS_POR_ENVIO && lerDia(hoje.dia(), conteudo) && !transmitir(hoje.dia(), conteudo)) return ultimoErroDrive;
+  if (mandados < DIAS_POR_ENVIO && lerDia(hoje.dia(), conteudo) == LeituraDia::Ok && !transmitir(hoje.dia(), conteudo))
+    return ultimoErroDrive;
   return nullptr;
 }
 
