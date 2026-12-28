@@ -62,13 +62,21 @@ static void test_vento_media_e_rajada() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 6 * 0.667f, j.rajadaMs(0.667f));
 }
 
-static void test_vento_loop_atrasado_nao_inventa_segundos() {
+static void test_vento_loop_atrasado_divide_os_pulsos() {
   JanelaVento j;
   j.tick(0, 0);
   for (int s = 1; s <= 20; s++) j.tick(s * 2, s * 1000);  // 2 pulsos por segundo
-  j.tick(40 + 100, 60000);  // o loop travou 40 s: entra um segundo só, não 40
-  TEST_ASSERT_TRUE(j.rajadaMs(1.0f) >= 2.0f);
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, (40 + 100) / 21.0f, j.mediaMs(1.0f));
+  j.tick(40 + 100, 60000);  // o loop travou 40 s: os 100 pulsos são divididos pelos 40 segundos
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, (40 + 100) / 60.0f, j.mediaMs(1.0f));
+  TEST_ASSERT_FLOAT_WITHIN(0.2f, 2.5f, j.rajadaMs(1.0f));  // e não 100 pulsos num segundo só
+}
+
+static void test_vento_loop_parado_mais_que_a_janela() {
+  JanelaVento j;
+  j.tick(0, 0);
+  j.tick(3600, 1800UL * 1000UL);  // 30 min parado, 2 pulsos por segundo
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.0f, j.mediaMs(1.0f));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.0f, j.rajadaMs(1.0f));
 }
 
 static void test_filtro_descarta_salto() {
@@ -160,7 +168,8 @@ int main() {
   RUN_TEST(test_chuva_zera_no_dia_seguinte);
   RUN_TEST(test_serie_circular);
   RUN_TEST(test_vento_media_e_rajada);
-  RUN_TEST(test_vento_loop_atrasado_nao_inventa_segundos);
+  RUN_TEST(test_vento_loop_atrasado_divide_os_pulsos);
+  RUN_TEST(test_vento_loop_parado_mais_que_a_janela);
   RUN_TEST(test_filtro_descarta_salto);
   RUN_TEST(test_calibracao_e_luz);
   RUN_TEST(test_raio_distancia_e_energia);

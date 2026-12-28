@@ -1,7 +1,7 @@
 {
   "name": "ComumRadio",
   "version": "0.1.0",
-  "description": "Radio LoRa (SX1262) comum do ecossistema, com os pinos nos ajustes; opcional",
+  "description": "Radios comuns do ecossistema: ESP-NOW (perto) e LoRa SX1262 (longe, opcional, com os pinos nos ajustes)",
   "frameworks": "arduino",
   "platforms": "espressif32"
 }

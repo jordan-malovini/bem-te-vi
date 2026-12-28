@@ -156,7 +156,8 @@ dialog .acoes-dialogo .btn{flex:1}
   padding:10px 16px;border-radius:10px;font-size:14px;z-index:50;max-width:calc(100vw - 32px)}
 
 /* Guias: com muitas guias (Ninho), as de baixo ficam mais estreitas */
-.navinferior.muitas a{font-size:12px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navinferior.muitas{gap:2px;padding-left:4px;padding-right:4px}
+.navinferior.muitas a{flex:1 1 auto;font-size:12px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Cartão de guia ainda em construção */
 .construcao{border:2px dashed var(--borda);background:transparent}
 /* Listas simples (setores, sensores, módulos) */

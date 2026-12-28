@@ -26,7 +26,9 @@ static char semAcento(unsigned char b) {
 void nomeDaRede(char* destino, size_t tamanho, const char* prefixo, const char* nome) {
   if (!tamanho) return;
   size_t n = 0;
-  auto por = [&](char c) { if (n + 1 < tamanho) destino[n++] = c; };
+  // O nome de uma rede Wi-Fi tem no máximo 32 letras: acima disso o ESP nem liga a rede.
+  const size_t limite = tamanho - 1 < 32 ? tamanho - 1 : 32;
+  auto por = [&](char c) { if (n < limite) destino[n++] = c; };
   for (const char* p = prefixo; p && *p; p++) por(*p);
   bool primeiro = true;
   for (const char* p = nome; p && *p; p++) {

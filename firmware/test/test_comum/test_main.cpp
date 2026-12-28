@@ -4,6 +4,7 @@
 #include <unity.h>
 
 #include "ConfigBase.h"
+#include "MarcaFirmware.h"
 #include "Mensagem.h"
 #include "Texto.h"
 
@@ -57,6 +58,46 @@ static void test_vento_e_rega() {
   TEST_ASSERT_EQUAL_UINT16(4, r.fila);
 }
 
+static void test_ordem() {
+  uint8_t m[TAMANHO_MENSAGEM];
+  Cabecalho c{TipoMensagem::Ordem, 0, 7, 0};
+  DadosOrdem d{};
+  d.para = 3;
+  d.pedido = Pedido::Ligar;
+  d.prazo_min = 2;
+  d.valor1 = 4;
+  d.valor2 = 15;
+  montarOrdem(m, c, d);
+  Cabecalho lido;
+  TEST_ASSERT_TRUE(lerCabecalho(m, sizeof(m), lido));
+  TEST_ASSERT_EQUAL(TipoMensagem::Ordem, lido.tipo);
+  const DadosOrdem o = lerOrdem(m);
+  TEST_ASSERT_EQUAL_UINT16(3, o.para);
+  TEST_ASSERT_EQUAL(Pedido::Ligar, o.pedido);
+  TEST_ASSERT_EQUAL_UINT8(4, o.valor1);
+  TEST_ASSERT_EQUAL_UINT16(15, o.valor2);
+  TEST_ASSERT_TRUE(ordemValeParaMim(lido, o, 3));
+  TEST_ASSERT_FALSE(ordemValeParaMim(lido, o, 4));  // era para outro
+  lido.idade_s = 121;
+  TEST_ASSERT_FALSE(ordemValeParaMim(lido, o, 3));  // passou do prazo
+  // Hora: 32 bits
+  DadosOrdem h{};
+  h.para = PARA_TODOS;
+  h.pedido = Pedido::Hora;
+  h.hora = 1800000123u;
+  montarOrdem(m, c, h);
+  TEST_ASSERT_EQUAL_UINT32(1800000123u, lerOrdem(m).hora);
+  TEST_ASSERT_TRUE(ordemValeParaMim(c, lerOrdem(m), 99));
+  // Ler às: a hora também em 32 bits
+  DadosOrdem la{};
+  la.para = 7;
+  la.pedido = Pedido::LerAs;
+  la.hora = 1800003600u;
+  montarOrdem(m, c, la);
+  TEST_ASSERT_TRUE(lerOrdem(m).pedido == Pedido::LerAs);
+  TEST_ASSERT_EQUAL_UINT32(1800003600u, lerOrdem(m).hora);
+}
+
 static void test_mensagem_errada() {
   uint8_t m[TAMANHO_MENSAGEM] = {0};
   Cabecalho c;
@@ -86,6 +127,10 @@ static void test_nome_da_rede() {
   TEST_ASSERT_EQUAL_STRING("Ninho-Acao-UNICA", s);
   nomeDaRede(s, 8, "Ninho", "Casa");
   TEST_ASSERT_EQUAL_STRING("Ninho-C", s);
+  char g[40];  // o Wi-Fi aceita no máximo 32 letras
+  nomeDaRede(g, sizeof(g), "BemTeVi", "Estacao do cacaueiro de cima");
+  TEST_ASSERT_EQUAL_STRING("BemTeVi-Estacao-do-cacaueiro-de-", g);
+  TEST_ASSERT_EQUAL_UINT(32, strlen(g));
 }
 
 static void test_copiar_texto() {
@@ -109,15 +154,41 @@ static void test_config_base() {
   TEST_ASSERT_NOT_NULL(validarConfigBase(c));
 }
 
+static const char* const MARCA_DO_NINHO = "fw-ecossistema:ninho;";
+
+static const char* outroNaImagem(const char* imagem, size_t pedaco) {
+  static LeitorDeMarca leitor(MARCA_DO_NINHO);
+  leitor.reiniciar();
+  const size_t n = strlen(imagem);
+  for (size_t i = 0; i < n; i += pedaco)
+    leitor.alimentar(reinterpret_cast<const uint8_t*>(imagem) + i, n - i < pedaco ? n - i : pedaco);
+  return leitor.outro();
+}
+
+static void test_marca_do_firmware() {
+  // Partida em qualquer lugar entre dois pedaços
+  for (size_t pedaco = 1; pedaco <= 30; pedaco++) {
+    TEST_ASSERT_EQUAL_STRING("bemtevi", outroNaImagem("xx\x01yy fw-ecossistema:bemtevi; zz", pedaco));
+    TEST_ASSERT_EQUAL_STRING("", outroNaImagem("abc fw-ecossistema:ninho; def", pedaco));
+  }
+  TEST_ASSERT_EQUAL_STRING("", outroNaImagem("firmware antigo, sem marca nenhuma", 7));
+  TEST_ASSERT_EQUAL_STRING("nin", outroNaImagem("fw-ecossistema:nin;", 4));
+  TEST_ASSERT_EQUAL_STRING("ninho2", outroNaImagem("fw-ecossistema:ninho2;", 4));
+  TEST_ASSERT_EQUAL_STRING("", outroNaImagem("fw-ecossistema:; fw-ecossistema:NAO;", 4));
+  TEST_ASSERT_EQUAL_STRING("joaodebarro", outroNaImagem("ffw-ecossistema:joaodebarro;", 3));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_solo_ida_e_volta);
   RUN_TEST(test_clima_temperatura_negativa);
   RUN_TEST(test_vento_e_rega);
+  RUN_TEST(test_ordem);
   RUN_TEST(test_mensagem_errada);
   RUN_TEST(test_token);
   RUN_TEST(test_nome_da_rede);
   RUN_TEST(test_copiar_texto);
   RUN_TEST(test_config_base);
+  RUN_TEST(test_marca_do_firmware);
   return UNITY_END();
 }

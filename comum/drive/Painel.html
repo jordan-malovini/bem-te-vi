@@ -163,7 +163,8 @@ dialog .acoes-dialogo .btn{flex:1}
   padding:10px 16px;border-radius:10px;font-size:14px;z-index:50;max-width:calc(100vw - 32px)}
 
 /* Guias: com muitas guias (Ninho), as de baixo ficam mais estreitas */
-.navinferior.muitas a{font-size:12px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navinferior.muitas{gap:2px;padding-left:4px;padding-right:4px}
+.navinferior.muitas a{flex:1 1 auto;font-size:12px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Cartão de guia ainda em construção */
 .construcao{border:2px dashed var(--borda);background:transparent}
 /* Listas simples (setores, sensores, módulos) */
@@ -363,7 +364,7 @@ const num = (v, casas = 0) => Number(v).toLocaleString("pt-BR", {minimumFraction
    Um quadro por unidade (%, °C, mm...), as linhas de cada série com uma cor, e ao passar
    o dedo aparece o valor de todas no mesmo instante.
    Serve na página do Ninho (dados do /api/historico) e no painel do Drive
-   (tools/painel-drive, dados das planilhas): quem usa passa buscar() e series().
+   (comum/drive/Painel.gs, dados das planilhas): quem usa passa buscar() e series().
      criarGraficoGeral(raiz, {
        series: () => [{chave: "bemtevi.temperatura", modulo: "Estação", rotulo: "Temperatura", unidade: "°C"}],
        buscar: async (chave, t0, t1) => [[tempo, valor], ...],

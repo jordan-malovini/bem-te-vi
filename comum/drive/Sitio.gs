@@ -26,11 +26,21 @@
  * Também: GET sem nada = está no ar; GET ?conferir=1 = conferência dos últimos 14 dias
  * (quantas linhas cada pasta recebeu por dia), usada pela guia Histórico do Ninho.
  *
+ * E-mail de alerta (opcional, hoje usado pelo Sabiá Lite; rode instalarAlertas uma vez):
+ *   - POST ?modulo=tipo&alerta=1 com o texto no corpo: manda o texto por e-mail;
+ *   - POST ?modulo=tipo&vivo=1: sinal de vida, a cada 30 min. Se parar por HORAS_SEM_SINAL,
+ *     sai um e-mail, e outro quando voltar. ?vivo=0 desliga essa conferência.
+ *
  * Instalar: comum/drive/README.md. Publicar como App da Web, "Executar como: Eu",
  * "Quem pode acessar: Qualquer pessoa". O painel (Painel.gs) é um projeto à parte, "Somente eu".
  */
 
 const RAIZ = "SITIO";
+const EMAIL_DESTINO = "";  // alertas; vazio: o e-mail da conta que publicou o script
+const HORAS_SEM_SINAL = 3;
+const MAX_ALERTAS_POR_DIA = 12;  // por módulo
+const FUSO = "America/Sao_Paulo";
+const NOMES = { bemtevi: "Bem-te-vi", sabialite: "Sabiá Lite", sabia: "Sabiá", joaodebarro: "João-de-Barro", ninho: "Ninho" };
 const TIPOS = {
   bemtevi: { pasta: "BEM-TE-VI", formato: "dia" },
   sabialite: { pasta: "SABIA-LITE", formato: "dia" },
@@ -53,11 +63,16 @@ function doPost(e) {
     const tipo = descobrirTipo(p, texto);
     if (!tipo) return responder({ ok: false, erro: "falta ?modulo= no endereço (atualize o firmware do módulo)" });
     const nome = limparNome(p.nome);
+    if (p.vivo !== undefined) return responder(receberSinal(tipo, nome, p.vivo !== "0"));
+    if (p.alerta !== undefined) return responder(receberAlerta(tipo, nome, texto));
     let r;
     if (TIPOS[tipo].formato === "ponto") r = gravarPontos(p.ponto || nome || "Ponto", texto, p);
     else if (TIPOS[tipo].formato === "ninho") r = gravarNinho(p.dia, texto);
     else r = gravarDia(tipo, nome, p.dia, texto);
-    if (r.ok) anotarModulo(tipo, nome || p.ponto || "");
+    if (r.ok) {
+      anotarModulo(tipo, nome || p.ponto || "");
+      registrarContato(tipo, nome);
+    }
     return responder(r);
   } catch (erro) {
     return responder({ ok: false, erro: String(erro) });
@@ -246,6 +261,107 @@ function gravarNinho(dia, texto) {
   apagarDia(aba, dia, 1);
   if (linhas.length) aba.getRange(aba.getLastRow() + 1, 1, linhas.length, CAB_NINHO.length).setValues(linhas);
   return { ok: true, linhas: linhas.length };
+}
+
+// ---- E-mail de alerta
+
+// Rode uma vez pelo editor (botão "Executar"): pede as autorizações, cria a
+// conferência de hora em hora e manda um e-mail de teste.
+function instalarAlertas() {
+  ScriptApp.getProjectTriggers().forEach(function (g) {
+    if (g.getHandlerFunction() === "vigiar") ScriptApp.deleteTrigger(g);
+  });
+  ScriptApp.newTrigger("vigiar").timeBased().everyHours(1).create();
+  mandarEmail("SITIO: alertas instalados",
+    "Este é o e-mail que vai receber os avisos dos módulos do sítio.\n" +
+    "Falta implantar a nova versão do script e ligar o \"E-mail de alerta\" na página do módulo.");
+}
+
+// O que se sabe de cada módulo que ligou o alerta: {quem, monitorar, contato, avisado, ...}
+function chaveAlerta(tipo, nome) { return "alerta|" + tipo + "|" + nome; }
+function quem(tipo, nome) { return NOMES[tipo] + (nome ? " " + nome : ""); }
+function lerEstado(chave) { return JSON.parse(PropertiesService.getScriptProperties().getProperty(chave) || "{}"); }
+function gravarEstado(chave, estado) { PropertiesService.getScriptProperties().setProperty(chave, JSON.stringify(estado)); }
+
+// De hora em hora: algum módulo parou de dar sinal?
+function vigiar() {
+  const trava = LockService.getScriptLock();
+  trava.waitLock(20000);
+  try {
+    const tudo = PropertiesService.getScriptProperties().getProperties();
+    Object.keys(tudo).forEach(function (chave) {
+      if (chave.indexOf("alerta|") !== 0) return;
+      const e = JSON.parse(tudo[chave]);
+      if (!e.monitorar || e.avisado || !e.contato || Date.now() - e.contato < HORAS_SEM_SINAL * 3600000) return;
+      mandarEmail(e.quem + " sem dar sinal",
+        "O " + e.quem + " não fala com o Google desde " + dataHora(e.contato) + ".\n" +
+        "Pode ser falta de energia, internet fora ou o próprio aparelho.");
+      e.avisado = true;  // só depois de o e-mail sair: se falhar, tenta na próxima hora
+      gravarEstado(chave, e);
+    });
+  } finally {
+    trava.releaseLock();
+  }
+}
+
+// Qualquer contato de um módulo acompanhado conta. Se ele tinha sumido, avisa que voltou.
+function registrarContato(tipo, nome) {
+  const chave = chaveAlerta(tipo, nome);
+  const e = lerEstado(chave);
+  if (!e.monitorar) return;
+  e.contato = Date.now();
+  if (e.avisado) {
+    try {
+      mandarEmail(e.quem + " voltou a dar sinal",
+        "O " + e.quem + " voltou a falar com o Google em " + dataHora(e.contato) + ".\n" +
+        "Confira na página se alguma coisa ficou para trás.");
+      e.avisado = false;
+    } catch (erro) {
+      console.error(erro);  // o envio do registro não pode falhar por causa do e-mail
+    }
+  }
+  gravarEstado(chave, e);
+}
+
+function receberSinal(tipo, nome, monitorar) {
+  const chave = chaveAlerta(tipo, nome);
+  const e = lerEstado(chave);
+  e.quem = quem(tipo, nome);
+  e.monitorar = monitorar;
+  if (!monitorar) e.avisado = false;
+  gravarEstado(chave, e);
+  registrarContato(tipo, nome);
+  return { ok: true };
+}
+
+function receberAlerta(tipo, nome, texto) {
+  registrarContato(tipo, nome);
+  const corpo = String(texto).trim().slice(0, 1000);
+  if (!corpo) return { ok: false, erro: "alerta vazio" };
+  const chave = chaveAlerta(tipo, nome);
+  const e = lerEstado(chave);
+  const agora = Date.now();
+  // O mesmo aviso de novo em menos de 1 h (o módulo não ouviu a resposta): não repete.
+  if (e.texto === corpo && agora - e.hora < 3600000) return { ok: true, repetido: true };
+  const hoje = Utilities.formatDate(new Date(agora), FUSO, "yyyy-MM-dd");
+  const enviados = e.dia === hoje ? e.enviados : 0;
+  if (enviados >= MAX_ALERTAS_POR_DIA) return { ok: true, limite: true };
+  e.quem = quem(tipo, nome);
+  mandarEmail("Aviso do " + e.quem, corpo + "\n\nDetalhes na página do módulo, em Histórico.");
+  e.texto = corpo;
+  e.hora = agora;
+  e.dia = hoje;
+  e.enviados = enviados + 1;
+  gravarEstado(chave, e);
+  return { ok: true };
+}
+
+function mandarEmail(assunto, corpo) {
+  MailApp.sendEmail(EMAIL_DESTINO || Session.getEffectiveUser().getEmail(), assunto, corpo);
+}
+
+function dataHora(ms) {
+  return Utilities.formatDate(new Date(ms), FUSO, "dd/MM 'às' HH:mm");
 }
 
 // ---- Quem já mandou (o painel usa para saber o que mostrar)

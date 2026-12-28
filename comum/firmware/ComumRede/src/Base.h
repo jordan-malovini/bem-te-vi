@@ -14,12 +14,12 @@
 // Endereços comuns (JSON, token no cabeçalho X-Token):
 //   GET  /                 página
 //   GET  /api/estado       versão, hora, rede, nuvem + campos do módulo
-//   POST /api/hora         {"agora": s, "fuso_min": -180}
+//   POST /api/hora         {"agora": s, "fuso_min": -180} (sem senha só acerta placa sem hora ou desvio de até 15 min)
 //   POST /api/entrar       {"senha": "..."} -> {"token": "..."}
 //   GET  /api/config       (token) ajustes comuns + do módulo
 //   POST /api/config       (token) grava
 //   POST /api/reiniciar    (token)
-//   POST /api/atualizar    (token) firmware novo (app .bin, multipart)
+//   POST /api/atualizar    (token) firmware novo (app .bin, multipart); recusa o de outro módulo
 //   GET  /api/historico    ?serie=&desde=&ate=  (se o módulo tiver histórico)
 //   POST /api/nuvem        (token) envia ao Drive agora (se o módulo tiver)
 #pragma once
@@ -56,6 +56,8 @@ WebServer& servidor();
 // Ajustes deste módulo: ler (sem as senhas) e aplicar, iguais à página e ao rádio.
 void lerConfig(JsonDocument& doc);
 const char* aplicarConfig(JsonVariantConst doc, bool* senhaNova = nullptr);  // nullptr = gravou
+// O começo de um app .bin (4 bytes): foi compilado para um tamanho de memória que serve nesta placa?
+bool imagemServeNestaPlaca(const uint8_t* cabecalho);
 bool autorizado();  // responde 401 sozinho se não estiver (vale X-Token ou o cookie <chave>_token)
 bool autorizadoSemResponder();  // o mesmo, sem responder nada
 bool lerCorpo(JsonDocument& doc);
